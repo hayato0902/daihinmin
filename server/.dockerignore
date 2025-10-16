@@ -1,0 +1,28 @@
+# Gradleビルド生成物
+build/
+.gradle/
+bin/
+
+# IDE設定
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# OS固有ファイル
+.DS_Store
+Thumbs.db
+
+# ログファイル
+*.log
+
+# 一時ファイル
+*.tmp
+*.bak
+*.swp
+*~
+
+# テスト結果
+test-results/
+test-output/
