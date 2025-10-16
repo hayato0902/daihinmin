@@ -48,6 +48,7 @@ docker-compose up -d
 ```
 
 これだけで、以下のサービスが起動します：
+
 - **サーバー**: http://localhost:8080 (WebSocket)
 - **クライアント**: http://localhost:3000 (Web UI)
 
