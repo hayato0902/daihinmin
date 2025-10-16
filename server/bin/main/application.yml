@@ -1,0 +1,44 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: daihinmin-server
+
+  websocket:
+    # WebSocket設定
+    connection-timeout: 30000 # 30秒
+    max-message-size: 4096 # 4KB
+
+  jackson:
+    # JSON設定
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+
+# ゲーム設定
+game:
+  max-tables: 3
+  max-players-per-table: 4
+  max-total-players: 12
+  heartbeat-interval: 15000 # 15秒
+  session-timeout: 300000 # 5分
+
+# ログ設定
+logging:
+  level:
+    com.tus.daihinmin: DEBUG
+    org.springframework.web.socket: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# Actuator設定（ヘルスチェック用）
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
