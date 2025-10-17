@@ -212,6 +212,7 @@
       };
       let playerActions = {};
       let isAutoPlay = false;
+      let gameFinished = false; // ゲーム終了フラグ
 
       function log(message, className = "") {
         const logDiv = document.getElementById("log");
@@ -306,6 +307,9 @@
             break;
 
           case "GAME_STARTED":
+            // ゲーム開始時にフラグをリセット
+            gameFinished = false;
+
             document.getElementById("playBtn").disabled = false;
             document.getElementById("passBtn").disabled = false;
             document.getElementById("autoPlayBtn").disabled = false;
@@ -541,6 +545,7 @@
             // ゲーム終了の表示
             console.log("ゲーム終了を受信");
             log("ゲーム終了！", "game-finished");
+            gameFinished = true; // ゲーム終了フラグを設定
             document.getElementById("playBtn").disabled = true;
             document.getElementById("passBtn").disabled = true;
             document.getElementById("autoPlayBtn").disabled = true;
@@ -722,6 +727,12 @@
       }
 
       function updateGameState(currentPlayer) {
+        // ゲームが終了している場合は何もしない（順位表示を維持）
+        if (gameFinished) {
+          console.log("ゲーム終了済みのため、updateGameStateをスキップ");
+          return;
+        }
+
         currentPlayerName = getPlayerName(currentPlayer);
         const gameStateDiv = document.getElementById("gameState");
 
