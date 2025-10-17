@@ -240,7 +240,15 @@
           document.getElementById("playerName").value || "Player";
 
         try {
-          ws = new WebSocket("ws://localhost:8080/ws");
+          // 現在のホスト名を使用してWebSocket接続を確立
+          const wsProtocol =
+            window.location.protocol === "https:" ? "wss:" : "ws:";
+          const wsHost = window.location.hostname;
+          const wsPort = "8080";
+          const wsUrl = `${wsProtocol}//${wsHost}:${wsPort}/ws`;
+          console.log(`WebSocket接続先: ${wsUrl}`);
+
+          ws = new WebSocket(wsUrl);
 
           ws.onopen = function () {
             log("WebSocket接続が確立されました", "connected");
