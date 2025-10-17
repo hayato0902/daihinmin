@@ -76,6 +76,13 @@ public class AutoPlayAgent {
             return;
         }
         
+        // 手札が0枚のプレイヤーはスキップ
+        List<Card> playerHand = gameContext.getPlayerHands().get(currentPlayerId);
+        if (playerHand == null || playerHand.isEmpty()) {
+            logger.info("プレイヤー {} の手札が0枚のため、自動プレイをスキップ", currentPlayerId);
+            return;
+        }
+        
         scheduler.schedule(() -> {
             try {
                 executeAutoPlay(roomId, currentPlayerId, gameContext);

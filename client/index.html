@@ -548,14 +548,54 @@
 
           case "FINAL_RANKINGS":
             // 最終順位の表示
+            // rankings形式: playerId1:rank1:name1,playerId2:rank2:name2,...
+            console.log("FINAL_RANKINGS処理開始");
             console.log("最終順位を受信:", params);
-            log(`最終順位: ${params.rankings}`, "final-rankings");
+            console.log("params.rankings:", params.rankings);
+
+            if (params.rankings) {
+              try {
+                const rankingsText = parseRankings(params.rankings);
+                console.log("parseRankings結果:", rankingsText);
+                log(`最終順位: ${rankingsText}`, "final-rankings");
+
+                // ゲーム盤面に順位を表示
+                console.log("displayFinalRankings呼び出し");
+                displayFinalRankings(params.rankings);
+                console.log("displayFinalRankings完了");
+              } catch (error) {
+                console.error("FINAL_RANKINGS処理エラー:", error);
+                log(`順位表示エラー: ${error.message}`, "error");
+              }
+            } else {
+              console.warn("params.rankingsが存在しません");
+            }
             break;
         }
       }
 
       function parseMessage(message) {
         const params = {};
+
+        console.log("parseMessage: 受信メッセージ:", message);
+
+        // typeを先に抽出
+        const typeMatch = message.match(/type=(\S+)/);
+        if (typeMatch) {
+          params.type = typeMatch[1];
+        }
+
+        // rankings=の場合は特別処理
+        // FINAL_RANKINGSメッセージには他のパラメータがないので、rankings=以降全てを取得
+        const rankingsIndex = message.indexOf("rankings=");
+        if (rankingsIndex !== -1) {
+          params.rankings = message
+            .substring(rankingsIndex + "rankings=".length)
+            .trim();
+          console.log("パースされたrankings:", params.rankings);
+        }
+
+        // 通常のパラメータ（空白区切り）
         const parts = message.trim().split(/\s+/);
 
         for (const part of parts) {
@@ -563,6 +603,12 @@
           if (equalIndex > 0) {
             const key = part.substring(0, equalIndex);
             let value = part.substring(equalIndex + 1);
+
+            // rankingsは既に処理済み
+            if (key === "rankings") {
+              continue;
+            }
+
             // クォートを除去
             if (value.startsWith('"') && value.endsWith('"')) {
               value = value.slice(1, -1);
@@ -571,6 +617,7 @@
           }
         }
 
+        console.log("parseMessage結果:", params);
         return params;
       }
 
@@ -823,6 +870,89 @@
 
       function clearLog() {
         document.getElementById("log").innerHTML = "";
+      }
+
+      /**
+       * 順位情報をパースして読みやすい形式に変換
+       * 形式: playerId1:rank1:name1,playerId2:rank2:name2,...
+       */
+      function parseRankings(rankingsStr) {
+        const rankings = [];
+        const entries = rankingsStr.split(",");
+
+        for (const entry of entries) {
+          const parts = entry.split(":");
+          if (parts.length >= 3) {
+            const playerId = parts[0];
+            const rank = parts[1];
+            const name = parts.slice(2).join(":"); // 名前にコロンが含まれる場合に対応
+            rankings.push({
+              rank: parseInt(rank),
+              name: name,
+              playerId: playerId,
+            });
+          }
+        }
+
+        // 順位順にソート
+        rankings.sort((a, b) => a.rank - b.rank);
+
+        // 文字列に変換
+        return rankings.map((r) => `${r.rank}位: ${r.name}`).join(", ");
+      }
+
+      /**
+       * 最終順位をゲーム盤面に表示
+       */
+      function displayFinalRankings(rankingsStr) {
+        console.log("displayFinalRankings開始, rankingsStr:", rankingsStr);
+
+        const rankings = [];
+        const entries = rankingsStr.split(",");
+        console.log("entries:", entries);
+
+        for (const entry of entries) {
+          const parts = entry.split(":");
+          console.log("entry:", entry, "parts:", parts);
+          if (parts.length >= 3) {
+            const playerId = parts[0];
+            const rank = parts[1];
+            const name = parts.slice(2).join(":");
+            rankings.push({
+              rank: parseInt(rank),
+              name: name,
+              playerId: playerId,
+            });
+          }
+        }
+
+        console.log("パース後のrankings:", rankings);
+
+        // 順位順にソート
+        rankings.sort((a, b) => a.rank - b.rank);
+        console.log("ソート後のrankings:", rankings);
+
+        const gameStateDiv = document.getElementById("gameState");
+        console.log("gameStateDiv:", gameStateDiv);
+
+        let html = "<h4>🏆 ゲーム終了 - 最終順位 🏆</h4>";
+        html += "<div style='font-size: 16px; margin-top: 20px;'>";
+
+        for (const ranking of rankings) {
+          let medal = "";
+          if (ranking.rank === 1) medal = "🥇";
+          else if (ranking.rank === 2) medal = "🥈";
+          else if (ranking.rank === 3) medal = "🥉";
+
+          html += `<div style='margin: 10px 0; padding: 10px; background: #f8f9fa; border-radius: 5px;'>`;
+          html += `<strong>${medal} ${ranking.rank}位: ${ranking.name}</strong>`;
+          html += `</div>`;
+        }
+
+        html += "</div>";
+        console.log("生成されたHTML:", html);
+        gameStateDiv.innerHTML = html;
+        console.log("displayFinalRankings完了");
       }
 
       // ページ離脱時にWebSocket切断

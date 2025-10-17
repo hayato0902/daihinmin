@@ -502,7 +502,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 }
                 broadcastToRoom(roomId, "type=GAME_FINISHED", null);
                 broadcastToRoom(roomId, String.format("type=FINAL_RANKINGS rankings=%s", 
-                        gameContext.getPlayerRankings().toString()), null);
+                        formatRankings(gameContext, roomId)), null);
             }
             
             // プレイヤーの残り手札数を通知
@@ -594,6 +594,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             }
             
             broadcastToRoom(roomId, message, null);
+            
+            // ゲーム終了の通知
+            if (result.isGameFinished()) {
+                logger.info("ゲーム終了");
+                broadcastToRoom(roomId, "type=GAME_FINISHED", null);
+                broadcastToRoom(roomId, String.format("type=FINAL_RANKINGS rankings=%s", 
+                        formatRankings(gameContext, roomId)), null);
+            }
             
             // プレイヤー行動情報を送信
             broadcastPlayerActions(roomId);
@@ -765,6 +773,43 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 broadcastToRoom(roomId, String.format("type=MOVE_PLAYED by=%s byName=%s move=%s currentPlayer=%s currentPlayerName=%s gameStatus=%s", 
                         playerId, playerName, move, gameContext.getCurrentPlayerId(), currentPlayerName, gameStatus), null);
                 
+                // 特別な効果の通知
+                if (result.isJBackTriggered()) {
+                    logger.info("Jバック効果が発動: {}", gameContext.isJBackActive());
+                    broadcastToRoom(roomId, String.format("type=SPECIAL_EFFECT effect=JBACK active=%s", gameContext.isJBackActive()), null);
+                }
+                if (result.isEightCutTriggered()) {
+                    logger.info("8切り効果が発動");
+                    broadcastToRoom(roomId, "type=SPECIAL_EFFECT effect=EIGHT_CUT", null);
+                }
+                if (result.isRevolutionTriggered()) {
+                    logger.info("革命効果が発動: {}", gameContext.isRevolutionActive());
+                    broadcastToRoom(roomId, String.format("type=SPECIAL_EFFECT effect=REVOLUTION active=%s", gameContext.isRevolutionActive()), null);
+                }
+                
+                // プレイヤーが上がったときの順位通知
+                if (result.isPlayerFinished()) {
+                    logger.info("プレイヤー {} が {}位で終了", playerName, result.getPlayerRank());
+                    logger.info("PLAYER_FINISHEDメッセージを送信: playerId={}, playerName={}, rank={}", playerId, playerName, result.getPlayerRank());
+                    broadcastToRoom(roomId, String.format("type=PLAYER_FINISHED playerId=%s playerName=%s rank=%d", 
+                            playerId, playerName, result.getPlayerRank()), null);
+                }
+                
+                // ゲーム終了の通知
+                if (result.isGameFinished()) {
+                    logger.info("ゲーム終了");
+                    // 最終順位を計算（最後に残ったプレイヤー）
+                    for (String pid : gameContext.getPlayerOrder()) {
+                        if (!gameContext.getPlayerRankings().containsKey(pid)) {
+                            gameContext.setPlayerRanking(pid, 4); // 4位
+                            break;
+                        }
+                    }
+                    broadcastToRoom(roomId, "type=GAME_FINISHED", null);
+                    broadcastToRoom(roomId, String.format("type=FINAL_RANKINGS rankings=%s", 
+                            formatRankings(gameContext, roomId)), null);
+                }
+                
                 // プレイヤーの残り手札数を通知
                 List<com.tus.daihinmin.engine.Card> playerHand = gameContext.getPlayerHands().get(playerId);
                 int remainingCards = playerHand != null ? playerHand.size() : 0;
@@ -834,6 +879,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 // 成功時は全プレイヤーに通知
                 broadcastToRoom(roomId, String.format("type=MOVE_PLAYED by=%s byName=%s move=PASS currentPlayer=%s currentPlayerName=%s gameStatus=%s", 
                         playerId, playerName, gameContext.getCurrentPlayerId(), currentPlayerName, gameStatus), null);
+                
+                // ゲーム終了の通知
+                if (result.isGameFinished()) {
+                    logger.info("ゲーム終了（自動パス）");
+                    broadcastToRoom(roomId, "type=GAME_FINISHED", null);
+                    broadcastToRoom(roomId, String.format("type=FINAL_RANKINGS rankings=%s", 
+                            formatRankings(gameContext, roomId)), null);
+                }
                 
                 // プレイヤー行動情報を送信
                 broadcastPlayerActions(roomId);
@@ -926,5 +979,43 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             
             broadcastToRoom(roomId, actionMessage, null);
         }
+    }
+    
+    /**
+     * 順位情報を文字列形式に変換（空白区切りプロトコル対応）
+     * 形式: playerId1:rank1,playerId2:rank2,...
+     */
+    private String formatRankings(GameEngine.GameContext gameContext, String roomId) {
+        Map<String, Integer> rankings = gameContext.getPlayerRankings();
+        RoomManager.GameRoom room = roomManager.getRoom(roomId);
+        
+        StringBuilder sb = new StringBuilder();
+        boolean first = true;
+        
+        for (Map.Entry<String, Integer> entry : rankings.entrySet()) {
+            if (!first) {
+                sb.append(",");
+            }
+            first = false;
+            
+            String playerId = entry.getKey();
+            int rank = entry.getValue();
+            
+            // プレイヤー名を取得
+            String playerName = playerId;
+            if (room != null) {
+                RoomManager.Player player = room.getPlayers().values().stream()
+                        .filter(p -> p.getPlayerId().equals(playerId))
+                        .findFirst()
+                        .orElse(null);
+                if (player != null) {
+                    playerName = player.getPlayerName();
+                }
+            }
+            
+            sb.append(playerId).append(":").append(rank).append(":").append(playerName);
+        }
+        
+        return sb.toString();
     }
 }

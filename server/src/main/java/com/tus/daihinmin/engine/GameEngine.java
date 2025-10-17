@@ -223,15 +223,33 @@ public class GameEngine {
         context.incrementPassCount();
         
         // 全プレイヤーが連続でパスした場合、場をクリアして最後にカードを出した人から再開
-        int totalPlayers = context.getPlayerOrder().size();
-        if (context.getConsecutivePasses() >= totalPlayers) {
+        int activePlayers = context.getActivePlayers();
+        
+        // アクティブなプレイヤーが1人以下の場合はゲーム終了
+        if (activePlayers <= 1) {
+            // 残っているプレイヤーに最終順位を付与
+            for (String pid : context.getPlayerOrder()) {
+                if (!context.getPlayerRankings().containsKey(pid)) {
+                    int rank = context.getNextRank();
+                    context.setPlayerRanking(pid, rank);
+                    logger.info("最後のプレイヤー {} に {}位を付与", pid, rank);
+                }
+            }
+            context.setGameFinished(true);
+            return new GameResult(true, "Game finished! All players have finished.", false, false, false, false, true, null);
+        }
+        
+        if (context.getConsecutivePasses() >= activePlayers) {
             String lastPlayerId = context.getLastPlayerId();
             context.clearField();
             
-            if (lastPlayerId != null) {
-                // 最後にカードを出したプレイヤーから再開
-                context.setCurrentPlayerId(lastPlayerId);
-                return new GameResult(true, "Field cleared, " + lastPlayerId + " restarts");
+            if (lastPlayerId != null && !context.getFinishedPlayers().contains(lastPlayerId)) {
+                // 最後にカードを出したプレイヤーがまだ終了していない場合はそのプレイヤーから再開
+                List<Card> lastPlayerHand = context.getPlayerHands().get(lastPlayerId);
+                if (lastPlayerHand != null && !lastPlayerHand.isEmpty()) {
+                    context.setCurrentPlayerId(lastPlayerId);
+                    return new GameResult(true, "Field cleared, " + lastPlayerId + " restarts");
+                }
             }
         }
         
@@ -275,14 +293,18 @@ public class GameEngine {
         String currentPlayer = context.getCurrentPlayerId();
         int currentIndex = playerOrder.indexOf(currentPlayer);
         
-        // 次の有効なプレイヤーを探す（まだ上がっていないプレイヤー）
+        // 次の有効なプレイヤーを探す（まだ上がっていないプレイヤー、かつ手札が残っているプレイヤー）
         for (int i = 1; i <= playerOrder.size(); i++) {
             int nextIndex = (currentIndex + i) % playerOrder.size();
             String nextPlayer = playerOrder.get(nextIndex);
             
+            // 終了していないプレイヤーかつ手札が残っているプレイヤー
             if (!context.getFinishedPlayers().contains(nextPlayer)) {
-                context.setCurrentPlayerId(nextPlayer);
-                break;
+                List<Card> nextPlayerHand = context.getPlayerHands().get(nextPlayer);
+                if (nextPlayerHand != null && !nextPlayerHand.isEmpty()) {
+                    context.setCurrentPlayerId(nextPlayer);
+                    break;
+                }
             }
         }
     }
