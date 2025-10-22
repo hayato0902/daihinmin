@@ -37,3 +37,5 @@ spring-boot-*.log
 # Test
 target/
 test-results/
+
+.projectile-root
