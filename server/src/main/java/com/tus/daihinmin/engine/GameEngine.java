@@ -224,7 +224,9 @@ public class GameEngine {
         
         // 全プレイヤーが連続でパスした場合、場をクリアして最後にカードを出した人から再開
         int activePlayers = context.getActivePlayers();
-        
+        // パスの最大回数を「参加人数（playerOrder.size()）」と同じにする
++       int participantCount = context.getPlayerOrder().size();
+
         // アクティブなプレイヤーが1人以下の場合はゲーム終了
         if (activePlayers <= 1) {
             // 残っているプレイヤーに最終順位を付与
