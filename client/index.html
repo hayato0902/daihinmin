@@ -213,6 +213,7 @@
       let playerActions = {};
       let isAutoPlay = false;
       let gameFinished = false; // ゲーム終了フラグ
+      let finalRankingsShown = false; // ★ 最終順位描画済みフラグ（新規追加）
 
       function log(message, className = "") {
         const logDiv = document.getElementById("log");
@@ -229,7 +230,6 @@
         statusSpan.textContent = connected ? "接続中" : "切断";
         statusSpan.className = connected ? "connected" : "disconnected";
 
-        // ボタンの有効/無効状態を更新
         document.getElementById("connectBtn").disabled = connected;
         document.getElementById("disconnectBtn").disabled = !connected;
         document.getElementById("enterRoomBtn").disabled = !connected;
@@ -240,7 +240,6 @@
           document.getElementById("playerName").value || "Player";
 
         try {
-          // 現在のホスト名を使用してWebSocket接続を確立
           const wsProtocol =
             window.location.protocol === "https:" ? "wss:" : "ws:";
           const wsHost = window.location.hostname;
@@ -254,7 +253,6 @@
             log("WebSocket接続が確立されました", "connected");
             updateConnectionStatus(true);
 
-            // HELLO送信
             const helloMsg = `type=HELLO name=${playerName}${
               resumeToken ? ` resumeToken=${resumeToken}` : ""
             }`;
@@ -307,16 +305,33 @@
             log(`部屋作成: ${currentRoomId}`);
             break;
 
-          case "JOINED":
+          // ★ JOINED を一箇所に統合（部屋参加と自分の参加登録を同時に処理）
+          case "JOINED": {
             currentRoomId = params.roomId;
             document.getElementById("roomId").textContent = currentRoomId;
             document.getElementById("startGameBtn").disabled = false;
             log(`部屋参加: ${currentRoomId}`);
+
+            // 自分がJOINEDした場合のプレイヤー情報登録
+            if (params.playerId && params.playerId === playerId) {
+              const selfName =
+                params.playerName ||
+                document.getElementById("playerName").value ||
+                playerId;
+              roomPlayers[playerId] = {
+                seat: params.seat,
+                name: selfName,
+              };
+              playerNames[playerId] = selfName;
+              updatePlayersDisplay();
+            }
             break;
+          }
 
           case "GAME_STARTED":
             // ゲーム開始時にフラグをリセット
             gameFinished = false;
+            finalRankingsShown = false;
 
             document.getElementById("playBtn").disabled = false;
             document.getElementById("passBtn").disabled = false;
@@ -375,24 +390,12 @@
             }
 
             // ゲーム状態情報を更新
-            // サーバーから "gameStatus=revolution=true jback=true sequence=false" の形式で送られるが、
-            // parseMessageが空白で分割するため、params.gameStatusには"revolution=true"のみが入り、
-            // params.jback、params.sequenceが別のキーとして存在する
-            // そのため、ここで直接gameStatusオブジェクトを更新する
             if (
               params.gameStatus ||
               params.revolution !== undefined ||
               params.jback !== undefined ||
               params.sequence !== undefined
             ) {
-              console.log("gameStatus関連パラメータ:", {
-                gameStatus: params.gameStatus,
-                revolution: params.revolution,
-                jback: params.jback,
-                sequence: params.sequence,
-              });
-
-              // params.revolutionなどが直接存在する場合はそれを使用
               if (params.revolution !== undefined) {
                 gameStatus.revolution = params.revolution === "true";
               }
@@ -402,10 +405,6 @@
               if (params.sequence !== undefined) {
                 gameStatus.sequence = params.sequence === "true";
               }
-
-              console.log("更新後のgameStatus:", JSON.stringify(gameStatus));
-            } else {
-              console.log("gameStatusがありません！");
             }
 
             // 自分がカードを出した場合は手札を更新
@@ -415,6 +414,7 @@
 
             updateGameState(params.currentPlayer);
             break;
+
           case "CARDS_REMAINING":
             log(`${params.playerId} の残り手札: ${params.count}枚`);
             break;
@@ -422,29 +422,13 @@
           case "PLAYER_JOINED":
             // プレイヤーが部屋に参加した時の情報を更新
             if (params.playerId && params.seat) {
-              const playerName =
+              const pname =
                 params.playerName || params.name || params.playerId;
               roomPlayers[params.playerId] = {
                 seat: params.seat,
-                name: playerName,
+                name: pname,
               };
-              playerNames[params.playerId] = playerName;
-              updatePlayersDisplay();
-            }
-            break;
-
-          case "JOINED":
-            // 自分が部屋に参加した時の情報を更新
-            if (params.playerId === playerId) {
-              const playerName =
-                params.playerName ||
-                document.getElementById("playerName").value ||
-                playerId;
-              roomPlayers[playerId] = {
-                seat: params.seat,
-                name: playerName,
-              };
-              playerNames[playerId] = playerName;
+              playerNames[params.playerId] = pname;
               updatePlayersDisplay();
             }
             break;
@@ -496,52 +480,35 @@
             updateGameState(null);
             break;
 
-          case "SPECIAL_EFFECT":
+          case "SPECIAL_EFFECT": {
             // 特別な効果の表示
-            console.log("特別な効果を受信:", params);
-            console.log(
-              "受信したeffect:",
-              params.effect,
-              "active:",
-              params.active
-            );
             const effect = params.effect;
             switch (effect) {
-              case "JBACK":
+              case "JBACK": {
                 const jbackActive = params.active === "true";
                 gameStatus.jback = jbackActive;
                 const jbackStatus = jbackActive ? "発動" : "解除";
-                console.log("Jバック状態を更新:", jbackActive);
-                log(
-                  `Jバック効果が${jbackStatus}されました！`,
-                  "special-effect"
-                );
+                log(`Jバック効果が${jbackStatus}されました！`, "special-effect");
                 break;
+              }
               case "EIGHT_CUT":
                 log("8切りが発動しました！", "special-effect");
                 break;
-              case "REVOLUTION":
+              case "REVOLUTION": {
                 const revActive = params.active === "true";
                 gameStatus.revolution = revActive;
                 const revStatus = revActive ? "発動" : "解除";
-                console.log("革命状態を更新:", revActive);
                 log(`革命が${revStatus}されました！`, "special-effect");
                 break;
+              }
             }
-            // 効果の変更後にゲーム状態を更新
-            console.log("ゲーム状態を更新中:", gameStatus);
-            updateGameState(currentPlayerName);
+            // ★ 盤面更新はIDがなければnullで十分（誤って名前を渡さない）
+            updateGameState(null);
             break;
+          }
 
           case "PLAYER_FINISHED":
-            // プレイヤーの順位表示
-            console.log("プレイヤー終了を受信:", params);
-            console.log(
-              "プレイヤー:",
-              params.playerName || params.playerId,
-              "順位:",
-              params.rank
-            );
+            // プレイヤーの順位表示（ログのみ）
             const finishedPlayerName = params.playerName || params.playerId;
             log(
               `${finishedPlayerName} が ${params.rank}位でゴールしました！`,
@@ -551,31 +518,28 @@
 
           case "GAME_FINISHED":
             // ゲーム終了の表示
-            console.log("ゲーム終了を受信");
             log("ゲーム終了！", "game-finished");
-            gameFinished = true; // ゲーム終了フラグを設定
+            gameFinished = true;
             document.getElementById("playBtn").disabled = true;
             document.getElementById("passBtn").disabled = true;
             document.getElementById("autoPlayBtn").disabled = true;
             break;
 
           case "FINAL_RANKINGS":
-            // 最終順位の表示
-            // rankings形式: playerId1:rank1:name1,playerId2:rank2:name2,...
-            console.log("FINAL_RANKINGS処理開始");
-            console.log("最終順位を受信:", params);
-            console.log("params.rankings:", params.rankings);
-
+            // ★ 最終順位の表示（以後は盤面を上書きしない）
             if (params.rankings) {
               try {
-                const rankingsText = parseRankings(params.rankings);
-                console.log("parseRankings結果:", rankingsText);
-                log(`最終順位: ${rankingsText}`, "final-rankings");
+                finalRankingsShown = true; // 以後の盤面更新をブロック
+                gameFinished = true; // 念のため終了状態にもしておく
 
-                // ゲーム盤面に順位を表示
-                console.log("displayFinalRankings呼び出し");
+                // 操作ボタンは無効化（重複しても安全）
+                document.getElementById("playBtn").disabled = true;
+                document.getElementById("passBtn").disabled = true;
+                document.getElementById("autoPlayBtn").disabled = true;
+
+                const rankingsText = parseRankings(params.rankings);
+                log(`最終順位: ${rankingsText}`, "final-rankings");
                 displayFinalRankings(params.rankings);
-                console.log("displayFinalRankings完了");
               } catch (error) {
                 console.error("FINAL_RANKINGS処理エラー:", error);
                 log(`順位表示エラー: ${error.message}`, "error");
@@ -590,22 +554,18 @@
       function parseMessage(message) {
         const params = {};
 
-        console.log("parseMessage: 受信メッセージ:", message);
-
         // typeを先に抽出
         const typeMatch = message.match(/type=(\S+)/);
         if (typeMatch) {
           params.type = typeMatch[1];
         }
 
-        // rankings=の場合は特別処理
-        // FINAL_RANKINGSメッセージには他のパラメータがないので、rankings=以降全てを取得
+        // rankings= の特別処理（以降すべて）
         const rankingsIndex = message.indexOf("rankings=");
         if (rankingsIndex !== -1) {
           params.rankings = message
             .substring(rankingsIndex + "rankings=".length)
             .trim();
-          console.log("パースされたrankings:", params.rankings);
         }
 
         // 通常のパラメータ（空白区切り）
@@ -618,9 +578,7 @@
             let value = part.substring(equalIndex + 1);
 
             // rankingsは既に処理済み
-            if (key === "rankings") {
-              continue;
-            }
+            if (key === "rankings") continue;
 
             // クォートを除去
             if (value.startsWith('"') && value.endsWith('"')) {
@@ -630,7 +588,6 @@
           }
         }
 
-        console.log("parseMessage結果:", params);
         return params;
       }
 
@@ -641,12 +598,12 @@
 
         if (ws && ws.readyState === WebSocket.OPEN) {
           if (roomId) {
-            // 部屋IDが指定されている場合：JOIN_OR_CREATE（存在すれば参加、存在しなければ作成）
+            // 指定IDの部屋に参加（なければ作成）
             const msg = `type=JOIN_OR_CREATE roomId=${roomId} name=${playerName} seats=4 ruleset=MVP`;
             ws.send(msg);
             log(`送信: ${msg}`);
           } else {
-            // 部屋IDが空の場合：通常の部屋作成
+            // 通常の部屋作成
             const msg = "type=CREATE_ROOM seats=4 ruleset=MVP";
             ws.send(msg);
             log(`送信: ${msg}`);
@@ -663,7 +620,7 @@
       }
 
       function joinRoom() {
-        const roomId = document.getElementById("joinRoomId").value;
+        const roomId = document.getElementById("joinRoomId")?.value;
         const playerName =
           document.getElementById("playerName").value || "Player";
 
@@ -686,7 +643,6 @@
         const input = document.getElementById("moveInput").value.trim();
 
         if (ws && ws.readyState === WebSocket.OPEN && currentRoomId && input) {
-          // カンマ区切りの形式をSINGLE:,PAIR:などの形式に変換
           const move = formatMove(input);
           const msg = `type=PLAY roomId=${currentRoomId} move=${move}`;
           ws.send(msg);
@@ -696,7 +652,6 @@
       }
 
       function formatMove(input) {
-        // カンマで分割してカード数を判定
         const cards = input
           .split(",")
           .map((card) => card.trim())
@@ -711,7 +666,7 @@
         } else if (cards.length === 4) {
           return `QUADRUPLE:${cards.join(",")}`;
         } else if (cards.length >= 3) {
-          // 3枚以上は連続とみなす（実際の検証はサーバー側で）
+          // 3枚以上は連続とみなす（実際の検証はサーバー側）
           return `SEQUENCE:${cards.join(",")}`;
         }
 
@@ -735,7 +690,13 @@
       }
 
       function updateGameState(currentPlayer) {
-        // ゲームが終了している場合は何もしない（順位表示を維持）
+        // ★ 最終順位表示後は盤面を上書きしない
+        if (finalRankingsShown) {
+          console.log("最終順位表示済みのため、updateGameStateをスキップ");
+          return;
+        }
+
+        // 終了後も更新しない（安全側）
         if (gameFinished) {
           console.log("ゲーム終了済みのため、updateGameStateをスキップ");
           return;
@@ -766,16 +727,8 @@
           html += `<div><strong>現在のプレイヤー:</strong> ${currentPlayerName}</div>`;
         }
 
-        // ゲーム効果を表示（各効果を個別に表示）
+        // ゲーム効果を表示
         html += "<div><strong>ゲーム効果:</strong></div>";
-        console.log(
-          "効果チェック - revolution:",
-          gameStatus.revolution,
-          "jback:",
-          gameStatus.jback,
-          "sequence:",
-          gameStatus.sequence
-        );
         html += `<div>　革命: ${
           gameStatus.revolution
             ? "<span style='color: red; font-weight: bold;'>発動中</span>"
@@ -791,7 +744,6 @@
             ? "<span style='color: green; font-weight: bold;'>発動中</span>"
             : "なし"
         }</div>`;
-        console.log("gameStatus:", JSON.stringify(gameStatus));
 
         gameStateDiv.innerHTML = html;
       }
@@ -799,7 +751,6 @@
       function updateMyHand(move) {
         // 出したカードを手札から除去
         if (move && move !== "PASS") {
-          // moveからカード情報を抽出して手札から削除
           const cards = extractCardsFromMove(move);
           cards.forEach((card) => {
             const index = myHand.indexOf(card);
@@ -812,7 +763,6 @@
       }
 
       function extractCardsFromMove(move) {
-        // moveの形式: SINGLE:8S, PAIR:8S,8D など
         if (move.includes(":")) {
           const cardsPart = move.split(":")[1];
           return cardsPart.split(",");
@@ -820,16 +770,12 @@
         return [];
       }
 
-      function getPlayerName(playerId) {
-        if (!playerId) return null;
-        // playerNamesを優先、次にroomPlayers、最後にplayerId自体
-        if (playerNames[playerId]) {
-          return playerNames[playerId];
-        }
-        if (roomPlayers[playerId]) {
-          return roomPlayers[playerId].name;
-        }
-        return playerId; // フォールバック
+      function getPlayerName(pid) {
+        if (!pid) return null;
+        if (playerNames[pid]) return playerNames[pid];
+        if (roomPlayers[pid]) return roomPlayers[pid].name;
+        return pid; // フォールバック
+        // （将来: サーバが currentPlayerName を常に送るなら優先して使う）
       }
 
       function updatePlayersDisplay() {
@@ -872,19 +818,15 @@
       }
 
       function updateGameStatus(statusStr) {
-        console.log("updateGameStatus呼び出し - statusStr:", statusStr);
         const params = {};
         statusStr.split(" ").forEach((item) => {
           const [key, value] = item.split("=");
           params[key] = value === "true";
-          console.log(`  パース: ${key} = ${value} => ${value === "true"}`);
         });
 
-        console.log("パース結果:", params);
         gameStatus.revolution = params.revolution || false;
         gameStatus.jback = params.jback || false;
         gameStatus.sequence = params.sequence || false;
-        console.log("更新後のgameStatus:", JSON.stringify(gameStatus));
       }
 
       function clearLog() {
@@ -924,15 +866,11 @@
        * 最終順位をゲーム盤面に表示
        */
       function displayFinalRankings(rankingsStr) {
-        console.log("displayFinalRankings開始, rankingsStr:", rankingsStr);
-
         const rankings = [];
         const entries = rankingsStr.split(",");
-        console.log("entries:", entries);
 
         for (const entry of entries) {
           const parts = entry.split(":");
-          console.log("entry:", entry, "parts:", parts);
           if (parts.length >= 3) {
             const playerId = parts[0];
             const rank = parts[1];
@@ -945,14 +883,10 @@
           }
         }
 
-        console.log("パース後のrankings:", rankings);
-
         // 順位順にソート
         rankings.sort((a, b) => a.rank - b.rank);
-        console.log("ソート後のrankings:", rankings);
 
         const gameStateDiv = document.getElementById("gameState");
-        console.log("gameStateDiv:", gameStateDiv);
 
         let html = "<h4>🏆 ゲーム終了 - 最終順位 🏆</h4>";
         html += "<div style='font-size: 16px; margin-top: 20px;'>";
@@ -969,9 +903,7 @@
         }
 
         html += "</div>";
-        console.log("生成されたHTML:", html);
         gameStateDiv.innerHTML = html;
-        console.log("displayFinalRankings完了");
       }
 
       // ページ離脱時にWebSocket切断
