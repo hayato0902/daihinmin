@@ -62,6 +62,12 @@
         background: #6c757d;
         cursor: not-allowed;
       }
+      #autoPlayBtn.active {
+        background: #dc3545 !important;
+      }
+      #autoPlayBtn.active:hover {
+        background: #c82333 !important;
+      }
       input {
         padding: 8px;
         border: 1px solid #ddd;
@@ -951,12 +957,14 @@
             break;
 
           case "AUTO_PLAY_ENABLED":
+            console.log("Received AUTO_PLAY_ENABLED");
             isAutoPlay = true;
             updateAutoPlayButton();
             log("自動プレイが有効になりました");
             break;
 
           case "AUTO_PLAY_DISABLED":
+            console.log("Received AUTO_PLAY_DISABLED");
             isAutoPlay = false;
             updateAutoPlayButton();
             log("自動プレイが無効になりました");
@@ -1343,22 +1351,33 @@
       }
 
       function toggleAutoPlay() {
+        console.log("toggleAutoPlay called, isAutoPlay:", isAutoPlay);
         if (ws && ws.readyState === WebSocket.OPEN) {
           const enable = !isAutoPlay;
           const msg = `type=AUTO_PLAY enable=${enable}`;
+          console.log("Sending AUTO_PLAY message:", msg);
           ws.send(msg);
           log(`送信: ${msg}`);
+        } else {
+          console.log("WebSocket not open");
         }
       }
 
       function updateAutoPlayButton() {
+        console.log("updateAutoPlayButton called, isAutoPlay:", isAutoPlay);
         const autoPlayBtn = document.getElementById("autoPlayBtn");
+        if (!autoPlayBtn) {
+          console.log("autoPlayBtn not found!");
+          return;
+        }
         if (isAutoPlay) {
           autoPlayBtn.textContent = "自動プレイ停止";
-          autoPlayBtn.style.backgroundColor = "#dc3545";
+          autoPlayBtn.classList.add("active");
+          console.log("Button set to red (active)");
         } else {
           autoPlayBtn.textContent = "自動プレイ開始";
-          autoPlayBtn.style.backgroundColor = "#007bff";
+          autoPlayBtn.classList.remove("active");
+          console.log("Button set to blue (inactive)");
         }
       }
 
