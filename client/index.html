@@ -236,6 +236,11 @@
             <p>ゲームが開始されていません</p>
           </div>
           
+          <!-- ゲーム効果表示 -->
+          <div id="gameEffectsContainer" style="margin-bottom: 20px; text-align: center;">
+            <!-- ゲーム効果がここに表示されます -->
+          </div>
+          
           <!-- 手札 -->
           <div id="handContainer" style="margin-bottom: 20px;">
             <!-- 手札がここに表示されます -->
@@ -298,6 +303,7 @@
       let isAutoPlay = false;
       let gameFinished = false; // ゲーム終了フラグ
       let selectedCards = []; // 選択中のカード配列
+      let playerCardsCount = {}; // 各プレイヤーの残りカード数 {playerId: count}
 
       // ========== ユーティリティ関数 ==========
       /**
@@ -322,6 +328,20 @@
        */
       function isRedCard(suit) {
         return suit === 'H' || suit === 'D';
+      }
+
+      /**
+       * moveからプレフィックス（SINGLE:, PAIR:等）を除去
+       * @param {string} move - move文字列 (例: "SINGLE:7H", "PAIR:8S,8D")
+       * @returns {string} カード部分のみの文字列
+       */
+      function removeMovePrefix(move) {
+        if (!move) return move;
+        // コロンが含まれている場合はコロン以降を返す
+        if (move.includes(':')) {
+          return move.split(':')[1];
+        }
+        return move;
       }
 
       // ========== コンポーネント関数 ==========
@@ -519,13 +539,32 @@
         container.innerHTML = '';
         container.className = 'flex flex-wrap gap-2 p-4';
 
-        // roomPlayersから各プレイヤーの情報を表示
+        // 自分の情報を最初に表示
+        if (playerId && myHand.length > 0) {
+          const myPlayerInfo = {
+            seat: roomPlayers[playerId]?.seat || 0,
+            name: `${playerNames[playerId] || roomPlayers[playerId]?.name || 'あなた'} (自分)`,
+            remainingCards: myHand.length,
+            isCurrentTurn: currentPlayerName === (playerNames[playerId] || roomPlayers[playerId]?.name) || currentPlayerName === playerId,
+            isFinished: false,
+            rankTitle: 'Citizen',
+            isCpu: false
+          };
+          
+          const myElement = createPlayerInfoElement(myPlayerInfo);
+          container.appendChild(myElement);
+        }
+
+        // 他のプレイヤー情報を表示
         Object.keys(roomPlayers).forEach(pid => {
+          // 自分は既に表示済みなのでスキップ
+          if (pid === playerId) return;
+          
           const player = roomPlayers[pid];
           const playerInfo = {
             seat: player.seat || 0,
             name: player.name || playerNames[pid] || pid,
-            remainingCards: 0, // WebSocketから更新される
+            remainingCards: playerCardsCount[pid] || 0, // 残りカード数を取得
             isCurrentTurn: currentPlayerName === player.name || currentPlayerName === pid,
             isFinished: false,
             rankTitle: 'Citizen',
@@ -535,6 +574,73 @@
           const playerElement = createPlayerInfoElement(playerInfo);
           container.appendChild(playerElement);
         });
+      }
+
+      /**
+       * ゲーム効果を表示
+       * @param {string} containerId - ゲーム効果を表示するコンテナのID
+       */
+      function renderGameEffects(containerId = 'gameEffectsContainer') {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        container.innerHTML = '';
+        
+        // 効果が何もない場合は何も表示しない
+        if (!gameStatus.revolution && !gameStatus.jback && !gameStatus.sequence) {
+          return;
+        }
+
+        container.style.cssText = 'display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 20px;';
+
+        // 革命
+        if (gameStatus.revolution) {
+          const revDiv = document.createElement('div');
+          revDiv.style.cssText = `
+            background: linear-gradient(135deg, #ff0000, #ff6b6b);
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            font-size: 1rem;
+            box-shadow: 0 4px 6px rgba(255, 0, 0, 0.3);
+            animation: pulse 2s infinite;
+          `;
+          revDiv.textContent = '🔥 革命発動中！';
+          container.appendChild(revDiv);
+        }
+
+        // Jバック
+        if (gameStatus.jback) {
+          const jbackDiv = document.createElement('div');
+          jbackDiv.style.cssText = `
+            background: linear-gradient(135deg, #0066ff, #6bb6ff);
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            font-size: 1rem;
+            box-shadow: 0 4px 6px rgba(0, 102, 255, 0.3);
+          `;
+          jbackDiv.textContent = '🃏 Jバック発動中！';
+          container.appendChild(jbackDiv);
+        }
+
+        // 階段（シーケンス）
+        if (gameStatus.sequence) {
+          const seqDiv = document.createElement('div');
+          seqDiv.style.cssText = `
+            background: linear-gradient(135deg, #00aa00, #66ff66);
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            font-size: 1rem;
+            box-shadow: 0 4px 6px rgba(0, 170, 0, 0.3);
+          `;
+          seqDiv.textContent = '📶 階段発動中！';
+          container.appendChild(seqDiv);
+        }
       }
 
       function log(message, className = "") {
@@ -649,6 +755,11 @@
               myHand = params.hand.split(",");
               selectedCards = []; // 選択カードをクリア
               
+              // 自分の残りカード数を初期化
+              if (playerId) {
+                playerCardsCount[playerId] = myHand.length;
+              }
+              
               // プレイヤー名情報を設定
               if (params.currentPlayerName) {
                 playerNames[params.currentPlayer] = params.currentPlayerName;
@@ -670,6 +781,7 @@
               renderHand();
               renderField([], "ゲーム開始！");
               renderPlayersInfo();
+              renderGameEffects(); // ゲーム効果を表示
               
               updateGameState(params.currentPlayer);
             }
@@ -701,13 +813,16 @@
               lastMove = params.move;
               lastMovePlayer = params.by;
               
+              // プレフィックスを除去してカードのみ取得
+              const cardsOnly = removeMovePrefix(params.move);
               // 場のカードを表示（カンマ区切りで配列化）
-              const fieldCards = params.move.split(',');
+              const fieldCards = cardsOnly.split(',');
               renderField(fieldCards, `${byName} のプレイ`);
             } else {
               // PASSの場合は場はそのまま
               if (lastMove) {
-                const fieldCards = lastMove.split(',');
+                const cardsOnly = removeMovePrefix(lastMove);
+                const fieldCards = cardsOnly.split(',');
                 renderField(fieldCards, `${byName} がパス`);
               } else {
                 renderField([], `${byName} がパス`);
@@ -755,16 +870,25 @@
             if (params.by === playerId && params.move !== "PASS") {
               updateMyHand(params.move);
               selectedCards = []; // 選択をクリア
+              // 自分の残りカード数を更新
+              playerCardsCount[playerId] = myHand.length;
               renderHand(); // 手札を再描画
             }
 
             // プレイヤー情報を更新
             renderPlayersInfo();
+            renderGameEffects(); // ゲーム効果を更新
             
             updateGameState(params.currentPlayer);
             break;
           case "CARDS_REMAINING":
             log(`${params.playerId} の残り手札: ${params.count}枚`);
+            // 残りカード数を保存
+            if (params.playerId && params.count !== undefined) {
+              playerCardsCount[params.playerId] = parseInt(params.count);
+              // プレイヤー情報を更新
+              renderPlayersInfo();
+            }
             break;
 
           case "PLAYER_JOINED":
@@ -881,6 +1005,7 @@
             }
             // 効果の変更後にゲーム状態を更新
             console.log("ゲーム状態を更新中:", gameStatus);
+            renderGameEffects(); // ゲーム効果を更新
             updateGameState(currentPlayerName);
             break;
 
@@ -1317,26 +1442,71 @@
         rankings.sort((a, b) => a.rank - b.rank);
         console.log("ソート後のrankings:", rankings);
 
-        const gameStateDiv = document.getElementById("gameState");
-        console.log("gameStateDiv:", gameStateDiv);
+        // fieldContainerに表示
+        const container = document.getElementById("fieldContainer");
+        console.log("fieldContainer:", container);
 
-        let html = "<h4>🏆 ゲーム終了 - 最終順位 🏆</h4>";
-        html += "<div style='font-size: 16px; margin-top: 20px;'>";
+        if (!container) return;
+
+        container.innerHTML = '';
+        container.className = 'relative flex flex-col items-center justify-center w-full min-h-[250px] bg-green-800/50 rounded-3xl border-4 border-green-700 p-4';
+        container.style.backgroundColor = 'rgba(22, 101, 52, 0.5)';
+        container.style.borderColor = '#15803d';
+        container.style.borderWidth = '4px';
+        container.style.borderRadius = '1.5rem';
+
+        // タイトル
+        const titleDiv = document.createElement('div');
+        titleDiv.style.cssText = 'font-size: 2rem; font-weight: bold; color: #ffd700; margin-bottom: 1.5rem; text-shadow: 2px 2px 4px rgba(0,0,0,0.5);';
+        titleDiv.textContent = '🏆 最終順位 🏆';
+        container.appendChild(titleDiv);
+
+        // 順位リスト
+        const rankingsContainer = document.createElement('div');
+        rankingsContainer.style.cssText = 'display: flex; flex-direction: column; gap: 0.75rem; width: 100%;';
 
         for (const ranking of rankings) {
           let medal = "";
-          if (ranking.rank === 1) medal = "🥇";
-          else if (ranking.rank === 2) medal = "🥈";
-          else if (ranking.rank === 3) medal = "🥉";
+          let bgColor = "#f8f9fa";
+          if (ranking.rank === 1) {
+            medal = "🥇";
+            bgColor = "linear-gradient(135deg, #ffd700, #ffed4e)";
+          } else if (ranking.rank === 2) {
+            medal = "🥈";
+            bgColor = "linear-gradient(135deg, #c0c0c0, #e8e8e8)";
+          } else if (ranking.rank === 3) {
+            medal = "🥉";
+            bgColor = "linear-gradient(135deg, #cd7f32, #e8a87c)";
+          }
 
-          html += `<div style='margin: 10px 0; padding: 10px; background: #f8f9fa; border-radius: 5px;'>`;
-          html += `<strong>${medal} ${ranking.rank}位: ${ranking.name}</strong>`;
-          html += `</div>`;
+          const rankDiv = document.createElement('div');
+          rankDiv.style.cssText = `
+            background: ${bgColor};
+            padding: 1rem;
+            border-radius: 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            max-width: 400px;
+            margin: 0 auto;
+            width: 100%;
+          `;
+
+          const leftSpan = document.createElement('span');
+          leftSpan.style.cssText = 'font-size: 1.5rem; font-weight: bold; color: #333;';
+          leftSpan.textContent = `${medal} ${ranking.rank}位`;
+
+          const rightSpan = document.createElement('span');
+          rightSpan.style.cssText = 'font-size: 1.25rem; font-weight: bold; color: #333;';
+          rightSpan.textContent = ranking.name;
+
+          rankDiv.appendChild(leftSpan);
+          rankDiv.appendChild(rightSpan);
+          rankingsContainer.appendChild(rankDiv);
         }
 
-        html += "</div>";
-        console.log("生成されたHTML:", html);
-        gameStateDiv.innerHTML = html;
+        container.appendChild(rankingsContainer);
         console.log("displayFinalRankings完了");
       }
 
