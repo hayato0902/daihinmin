@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
@@ -198,7 +198,7 @@
       let ws = null;
       let playerId = null;
       let currentRoomId = null;
-      let resumeToken = localStorage.getItem("resumeToken");
+      let resumeToken = sessionStorage.getItem("resumeToken");
       let myHand = [];
       let lastMove = null;
       let lastMovePlayer = null;
@@ -347,7 +347,7 @@
 
           case "START_REQUESTED":
             log(
-              `${params.playerId} がゲーム開始を要求 (${params.count}/${params.total})`
+              `${params.playerId} がゲーム開始を要求 (${params.count}/${params.total})`,
             );
             break;
 
@@ -503,7 +503,7 @@
               "受信したeffect:",
               params.effect,
               "active:",
-              params.active
+              params.active,
             );
             const effect = params.effect;
             switch (effect) {
@@ -514,7 +514,7 @@
                 console.log("Jバック状態を更新:", jbackActive);
                 log(
                   `Jバック効果が${jbackStatus}されました！`,
-                  "special-effect"
+                  "special-effect",
                 );
                 break;
               case "EIGHT_CUT":
@@ -540,12 +540,12 @@
               "プレイヤー:",
               params.playerName || params.playerId,
               "順位:",
-              params.rank
+              params.rank,
             );
             const finishedPlayerName = params.playerName || params.playerId;
             log(
               `${finishedPlayerName} が ${params.rank}位でゴールしました！`,
-              "player-finished"
+              "player-finished",
             );
             break;
 
@@ -749,7 +749,7 @@
         // 自分の手札を表示
         if (myHand.length > 0) {
           html += `<div><strong>自分の手札:</strong> ${myHand.join(
-            ", "
+            ", ",
           )}</div>`;
         }
 
@@ -774,7 +774,7 @@
           "jback:",
           gameStatus.jback,
           "sequence:",
-          gameStatus.sequence
+          gameStatus.sequence,
         );
         html += `<div>　革命: ${
           gameStatus.revolution
