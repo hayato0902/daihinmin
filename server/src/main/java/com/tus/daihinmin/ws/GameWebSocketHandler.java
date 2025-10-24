@@ -212,34 +212,49 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private void handleCreateRoom(WebSocketSession session, Map<String, String> params) throws IOException {
         String playerId = findPlayerIdBySession(session.getId());
         if (playerId == null || playerId.equals("unknown")) {
+            sendMessage(session, "player unknown error");
             sendError(session, "NOT_AUTHENTICATED", "Player not authenticated");
             return;
         }
-
+        
         // 既に別の部屋に参加していないかチェック
         RoomManager.GameRoom currentRoom = roomManager.findRoomByPlayer(playerId);
         if (currentRoom != null) {
+            sendMessage(session, "already in room error");
             sendError(session, "ALREADY_IN_ROOM", 
                     String.format("Already in room %s", currentRoom.getRoomId()));
             return;
         }
-
+        
         // RoomManagerで部屋作成
         int seats = Integer.parseInt(params.getOrDefault("seats", "4"));
+        
+        if (!params.containsKey("roomId")) {
+            sendMessage(session, "no roomId error");
+            sendError(session, "NO_ROOM_ID", "Room ID cannot be blank");
+            return;
+        }
+
+        String roomId = params.getOrDefault("roomId", "defaultId");
         String ruleset = params.getOrDefault("ruleset", "MVP");
         
-        RoomManager.GameRoom room = roomManager.createRoom(seats, ruleset);
-        String roomId = room.getRoomId();
+        RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, ruleset);
+        
+        sendMessage(session, "function called");
         
         // 作成者を自動的に参加させる
         String playerName = params.getOrDefault("name", "Player");
         
+        sendMessage(session, "function called1");
+        
         boolean joined = roomManager.joinRoom(roomId, playerId, playerName);
+        sendMessage(session, "function called2");
         if (joined) {
             sendMessage(session, String.format("type=ROOM_CREATED roomId=%s", roomId));
             sendMessage(session, String.format("type=JOINED roomId=%s playerId=%s seat=1 playerName=%s", roomId, playerId, playerName));
             logger.info("Room {} created by player {}", roomId, playerId);
         } else {
+            sendMessage(session, "function called3");
             sendError(session, "ROOM_FULL", "Could not join created room");
         }
     }
