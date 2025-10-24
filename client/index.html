@@ -1181,7 +1181,10 @@
         if (ws && ws.readyState === WebSocket.OPEN) {
           const playerCount = document.getElementById("playerCount").value;
           const roomId = document.getElementById("roomIdInput").value.trim();
-          const msg = `type=CREATE_ROOM roomId=${roomId} seats=${playerCount} ruleset=MVP`;
+          const playerName =
+            document.getElementById("playerName").value || "Player";
+          
+          const msg = `type=CREATE_ROOM roomId=${roomId} name=${playerName} seats=${playerCount} ruleset=MVP`;
           ws.send(msg);
           log(`送信: ${msg}`);
         }
