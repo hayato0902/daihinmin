@@ -295,7 +295,7 @@
           case "WELCOME":
             playerId = params.playerId;
             resumeToken = params.resumeToken;
-            localStorage.setItem("resumeToken", resumeToken);
+            sessionStorage.setItem("resumeToken", resumeToken);
             document.getElementById("playerId").textContent = playerId;
             log(`プレイヤーID取得: ${playerId} (resumeToken: ${resumeToken})`);
             break;
