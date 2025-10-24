@@ -1,1384 +1,246 @@
-<!DOCTYPE html>
-<html lang="ja">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>大富豪ゲーム</title>
-    <!-- CSS読み込み（番号順に読み込むことが重要） -->
-    <link rel="stylesheet" href="css/10-variables.css">
-    <link rel="stylesheet" href="css/20-base.css">
-    <link rel="stylesheet" href="css/30-layout.css">
-    <link rel="stylesheet" href="css/40-components.css">
-    <link rel="stylesheet" href="css/50-utilities.css">
-  </head>
-  <body>
-    <div class="container">
-      <h1>大富豪ゲーム - WebSocketクライアント</h1>
-
-      <div class="status">
-        <strong>接続状態:</strong>
-        <span id="connectionStatus" class="disconnected">未接続</span>
-        <strong>プレイヤーID:</strong> <span id="playerId">-</span>
-        <strong>部屋ID:</strong> <span id="roomId">-</span>
-      </div>
-
-      <div class="game-area">
-        <div class="controls">
-          <h3>接続・部屋操作</h3>
-          <div>
-            <input
-              type="text"
-              id="playerName"
-              placeholder="プレイヤー名"
-              value="テストプレイヤー"
-            />
-            <button id="connectBtn" onclick="connect()">接続</button>
-            <button id="disconnectBtn" onclick="disconnect()" disabled>
-              切断
-            </button>
-          </div>
-
-          <div>
-            <input
-              type="text"
-              id="roomIdInput"
-              placeholder="部屋ID（空白で自動生成）"
-            />
-            <button id="enterRoomBtn" onclick="enterRoom()" disabled>
-              部屋に入る
-            </button>
-          </div>
-
-          <div>
-            <button id="startGameBtn" onclick="startGame()" disabled>
-              ゲーム開始
-            </button>
-          </div>
-
-          <h3>ゲーム操作</h3>
-          <div>
-            <input
-              type="text"
-              id="moveInput"
-              placeholder="例: 8S または 8S,8D"
-            />
-            <button id="playBtn" onclick="playMove()" disabled>出す</button>
-            <button id="passBtn" onclick="pass()" disabled>パス</button>
-            <button id="autoPlayBtn" onclick="toggleAutoPlay()" disabled>
-              自動プレイ
-            </button>
-          </div>
-
-          <div>
-            <button onclick="sendHeartbeat()">ハートビート送信</button>
-          </div>
-        </div>
-
-        <div class="game-board">
-          <h3>ゲーム盤面</h3>
-          <!-- プレイヤー情報（上部） -->
-          <div id="playersContainer" style="margin-bottom: 20px;">
-            <p>参加者がいません</p>
-          </div>
-          
-          <!-- 場のカード -->
-          <div id="fieldContainer" style="margin-bottom: 20px;">
-            <p>ゲームが開始されていません</p>
-          </div>
-          
-          <!-- ゲーム効果表示 -->
-          <div id="gameEffectsContainer" style="margin-bottom: 20px; text-align: center;">
-            <!-- ゲーム効果がここに表示されます -->
-          </div>
-          
-          <!-- 手札 -->
-          <div id="handContainer" style="margin-bottom: 20px;">
-            <!-- 手札がここに表示されます -->
-          </div>
-          
-          <!-- 旧形式のゲーム状態表示（下位互換用） -->
-          <div id="gameState" style="display:none;">
-            <p>ゲームが開始されていません</p>
-          </div>
-        </div>
-
-        <div class="players">
-          <h3>プレイヤー情報（詳細）</h3>
-          <div id="playersList">
-            <p>参加者がいません</p>
-          </div>
-        </div>
-      </div>
-
-      <div style="margin-top: 20px">
-        <h3>通信ログ</h3>
-        <div id="log" class="log"></div>
-        <button onclick="clearLog()">ログクリア</button>
-      </div>
-    </div>
-
-    <script>
-      // ========== 定数定義 ==========
-      // スート記号マップ
-      const SUIT_SYMBOLS_MAP = {
-        'S': '♠',
-        'H': '♥',
-        'D': '♦',
-        'C': '♣',
-      };
-
-      // ランク配列（表示順）
-      const RANKS = ['3','4','5','6','7','8','9','T','J','Q','K','A','2'];
-
-      // スート配列
-      const SUITS = ['S','H','D','C'];
-
-      // ========== グローバル変数 ==========
-      let ws = null;
-      let playerId = null;
-      let currentRoomId = null;
-      let resumeToken = sessionStorage.getItem("resumeToken");
-      let myHand = [];
-      let lastMove = null;
-      let lastMovePlayer = null;
-      let roomPlayers = {};
-      let playerNames = {};
-      let currentPlayerName = null;
-      let gameStatus = {
-        revolution: false,
-        jback: false,
-        sequence: false,
-      };
-      let playerActions = {};
-      let isAutoPlay = false;
-      let gameFinished = false; // ゲーム終了フラグ
-      let selectedCards = []; // 選択中のカード配列
-      let playerCardsCount = {}; // 各プレイヤーの残りカード数 {playerId: count}
-
-      // ========== ユーティリティ関数 ==========
-      /**
-       * カード文字列をパースしてランクとスートを取得
-       * @param {string} card - カード文字列 (例: "7H", "10S", "KD")
-       * @returns {{rank: string, suit: string}} ランクとスート
-       */
-      function parseCard(card) {
-        if (!card || card.length < 2) {
-          return { rank: '?', suit: '?' };
-        }
-        // 末尾1文字がスート、それ以外がランク
-        const suit = card.slice(-1);
-        const rank = card.slice(0, -1);
-        return { rank, suit };
-      }
-
-      /**
-       * カードの色を判定（ハート・ダイヤは赤）
-       * @param {string} suit - スート文字
-       * @returns {boolean} 赤いカードならtrue
-       */
-      function isRedCard(suit) {
-        return suit === 'H' || suit === 'D';
-      }
-
-      /**
-       * moveからプレフィックス（SINGLE:, PAIR:等）を除去
-       * @param {string} move - move文字列 (例: "SINGLE:7H", "PAIR:8S,8D")
-       * @returns {string} カード部分のみの文字列
-       */
-      function removeMovePrefix(move) {
-        if (!move) return move;
-        // コロンが含まれている場合はコロン以降を返す
-        if (move.includes(':')) {
-          return move.split(':')[1];
-        }
-        return move;
-      }
-
-      // ========== コンポーネント関数 ==========
-      /**
-       * CardComponent: カード1枚を表示するHTML要素を生成
-       * @param {string} card - カード文字列 (例: "7H")
-       * @param {boolean} isSelected - 選択状態
-       * @param {function} onCardClick - クリック時のコールバック
-       * @returns {HTMLElement} カード要素
-       */
-      function createCardElement(card, isSelected, onCardClick) {
-        const { rank, suit } = parseCard(card);
-        const isRed = isRedCard(suit);
-        const colorClass = isRed ? 'text-red-500' : 'text-black';
-        const suitSymbol = SUIT_SYMBOLS_MAP[suit] || '?';
-
-        const cardDiv = document.createElement('div');
-        cardDiv.className = `relative w-20 h-28 bg-white border border-gray-300 rounded-lg shadow-md cursor-pointer transition-transform duration-200 ease-in-out ${
-          isSelected ? 'transform -translate-y-4 shadow-lg ring-2 ring-yellow-400' : 'hover:-translate-y-2'
-        }`;
-        
-        cardDiv.innerHTML = `
-          <div class="absolute top-1 left-2 text-2xl font-bold ${colorClass}">
-            <span>${rank}</span>
-          </div>
-          <div class="absolute inset-0 flex items-center justify-center text-5xl ${colorClass} opacity-60">
-            <span>${suitSymbol}</span>
-          </div>
-          <div class="absolute bottom-2.5 left-2 text-xl ${colorClass}">
-            <span>${suitSymbol}</span>
-          </div>
-          <div class="absolute bottom-1 right-2 text-2xl font-bold transform rotate-180 ${colorClass}">
-            <span>${rank}</span>
-          </div>
-        `;
-
-        if (onCardClick) {
-          cardDiv.addEventListener('click', () => onCardClick(card));
-        }
-
-        return cardDiv;
-      }
-
-      /**
-       * カードクリックハンドラ: カードの選択/選択解除を切り替え
-       * @param {string} card - クリックされたカード
-       */
-      function handleCardClick(card) {
-        const index = selectedCards.indexOf(card);
-        if (index > -1) {
-          // 既に選択されている場合は解除
-          selectedCards.splice(index, 1);
-        } else {
-          // 選択されていない場合は追加
-          selectedCards.push(card);
-        }
-        // 手札を再描画
-        renderHand();
-      }
-
-      /**
-       * HandComponent: 手札全体を表示
-       * @param {string} containerId - 手札を表示するコンテナのID
-       */
-      function renderHand(containerId = 'handContainer') {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-
-        // コンテナをクリア
-        container.innerHTML = '';
-
-        // コンテナのスタイル設定
-        container.className = 'flex justify-center items-end min-h-[140px] p-4';
-
-        // 各カードを生成して追加
-        myHand.forEach((card, index) => {
-          const isSelected = selectedCards.includes(card);
-          const cardWrapper = document.createElement('div');
-          cardWrapper.className = index === 0 ? '' : '-ml-12';
-          
-          const cardElement = createCardElement(card, isSelected, handleCardClick);
-          cardWrapper.appendChild(cardElement);
-          container.appendChild(cardWrapper);
-        });
-      }
-
-      /**
-       * FieldComponent: 場のカードを表示
-       * @param {Array<string>} cards - 場のカード配列
-       * @param {string} message - 表示メッセージ
-       * @param {string} containerId - 場を表示するコンテナのID
-       */
-      function renderField(cards, message, containerId = 'fieldContainer') {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-
-        // コンテナをクリア
-        container.innerHTML = '';
-
-        // コンテナのスタイル設定
-        container.className = 'relative flex justify-center items-center w-full min-h-[250px] bg-green-800/50 rounded-3xl border-4 border-green-700 p-4';
-        container.style.backgroundColor = 'rgba(22, 101, 52, 0.5)';
-        container.style.borderColor = '#15803d';
-        container.style.borderWidth = '4px';
-        container.style.borderRadius = '1.5rem';
-
-        if (cards && cards.length > 0) {
-          // カードがある場合
-          const cardsWrapper = document.createElement('div');
-          cardsWrapper.className = 'flex';
-          
-          cards.forEach((card, index) => {
-            const cardWrapper = document.createElement('div');
-            cardWrapper.className = index === 0 ? '' : '-ml-12';
-            
-            const cardElement = createCardElement(card, false, null);
-            cardWrapper.appendChild(cardElement);
-            cardsWrapper.appendChild(cardWrapper);
-          });
-          
-          container.appendChild(cardsWrapper);
-        } else {
-          // カードがない場合はメッセージを表示
-          const messageDiv = document.createElement('div');
-          messageDiv.className = 'text-2xl font-semibold opacity-80';
-          messageDiv.style.color = '#bbf7d0';
-          messageDiv.textContent = message || '場は空です';
-          container.appendChild(messageDiv);
-        }
-      }
-
-      /**
-       * PlayerInfoComponent: プレイヤー情報を表示するHTML要素を生成
-       * @param {Object} playerInfo - プレイヤー情報
-       * @param {number} playerInfo.seat - 座席番号
-       * @param {string} playerInfo.name - プレイヤー名
-       * @param {number} playerInfo.remainingCards - 残りカード数
-       * @param {boolean} playerInfo.isCurrentTurn - 現在のターンかどうか
-       * @param {boolean} playerInfo.isFinished - 上がっているかどうか
-       * @param {string} playerInfo.rankTitle - 称号
-       * @param {boolean} playerInfo.isCpu - CPUプレイヤーかどうか
-       * @returns {HTMLElement} プレイヤー情報要素
-       */
-      function createPlayerInfoElement(playerInfo) {
-        const div = document.createElement('div');
-        div.className = 'player-info-card';
-        div.style.cssText = `
-          background: ${playerInfo.isCurrentTurn ? '#fef3c7' : 'white'};
-          border: ${playerInfo.isCurrentTurn ? '3px solid #fbbf24' : '2px solid #d1d5db'};
-          border-radius: 0.5rem;
-          padding: 1rem;
-          box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
-          min-width: 150px;
-        `;
-
-        const nameDiv = document.createElement('div');
-        nameDiv.style.cssText = 'font-weight: bold; font-size: 1.125rem; margin-bottom: 0.5rem;';
-        nameDiv.textContent = playerInfo.name;
-
-        const cardsDiv = document.createElement('div');
-        cardsDiv.style.cssText = 'font-size: 0.875rem; color: #6b7280;';
-        cardsDiv.textContent = `残り: ${playerInfo.remainingCards}枚`;
-
-        const statusDiv = document.createElement('div');
-        statusDiv.style.cssText = 'font-size: 0.75rem; margin-top: 0.25rem;';
-        
-        if (playerInfo.isFinished) {
-          statusDiv.style.color = '#10b981';
-          statusDiv.textContent = '✓ 上がり';
-        } else if (playerInfo.isCurrentTurn) {
-          statusDiv.style.color = '#f59e0b';
-          statusDiv.textContent = '▶ ターン中';
-        } else if (playerInfo.isCpu) {
-          statusDiv.style.color = '#6b7280';
-          statusDiv.textContent = '🤖 CPU';
-        }
-
-        div.appendChild(nameDiv);
-        div.appendChild(cardsDiv);
-        if (statusDiv.textContent) {
-          div.appendChild(statusDiv);
-        }
-
-        return div;
-      }
-
-      /**
-       * 全プレイヤー情報を表示
-       * @param {string} containerId - プレイヤー情報を表示するコンテナのID
-       */
-      function renderPlayersInfo(containerId = 'playersContainer') {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-
-        container.innerHTML = '';
-        container.className = 'flex flex-wrap gap-2 p-4';
-
-        // 自分の情報を最初に表示
-        if (playerId && myHand.length > 0) {
-          const myPlayerInfo = {
-            seat: roomPlayers[playerId]?.seat || 0,
-            name: `${playerNames[playerId] || roomPlayers[playerId]?.name || 'あなた'} (自分)`,
-            remainingCards: myHand.length,
-            isCurrentTurn: currentPlayerName === (playerNames[playerId] || roomPlayers[playerId]?.name) || currentPlayerName === playerId,
-            isFinished: false,
-            rankTitle: 'Citizen',
-            isCpu: false
-          };
-          
-          const myElement = createPlayerInfoElement(myPlayerInfo);
-          container.appendChild(myElement);
-        }
-
-        // 他のプレイヤー情報を表示
-        Object.keys(roomPlayers).forEach(pid => {
-          // 自分は既に表示済みなのでスキップ
-          if (pid === playerId) return;
-          
-          const player = roomPlayers[pid];
-          const playerInfo = {
-            seat: player.seat || 0,
-            name: player.name || playerNames[pid] || pid,
-            remainingCards: playerCardsCount[pid] || 0, // 残りカード数を取得
-            isCurrentTurn: currentPlayerName === player.name || currentPlayerName === pid,
-            isFinished: false,
-            rankTitle: 'Citizen',
-            isCpu: false
-          };
-          
-          const playerElement = createPlayerInfoElement(playerInfo);
-          container.appendChild(playerElement);
-        });
-      }
-
-      /**
-       * ゲーム効果を表示
-       * @param {string} containerId - ゲーム効果を表示するコンテナのID
-       */
-      function renderGameEffects(containerId = 'gameEffectsContainer') {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-
-        container.innerHTML = '';
-        
-        // 効果が何もない場合は何も表示しない
-        if (!gameStatus.revolution && !gameStatus.jback && !gameStatus.sequence) {
-          return;
-        }
-
-        container.style.cssText = 'display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 20px;';
-
-        // 革命
-        if (gameStatus.revolution) {
-          const revDiv = document.createElement('div');
-          revDiv.style.cssText = `
-            background: linear-gradient(135deg, #ff0000, #ff6b6b);
-            color: white;
-            padding: 0.5rem 1rem;
-            border-radius: 0.5rem;
-            font-weight: bold;
-            font-size: 1rem;
-            box-shadow: 0 4px 6px rgba(255, 0, 0, 0.3);
-            animation: pulse 2s infinite;
-          `;
-          revDiv.textContent = '🔥 革命発動中！';
-          container.appendChild(revDiv);
-        }
-
-        // Jバック
-        if (gameStatus.jback) {
-          const jbackDiv = document.createElement('div');
-          jbackDiv.style.cssText = `
-            background: linear-gradient(135deg, #0066ff, #6bb6ff);
-            color: white;
-            padding: 0.5rem 1rem;
-            border-radius: 0.5rem;
-            font-weight: bold;
-            font-size: 1rem;
-            box-shadow: 0 4px 6px rgba(0, 102, 255, 0.3);
-          `;
-          jbackDiv.textContent = '🃏 Jバック発動中！';
-          container.appendChild(jbackDiv);
-        }
-
-        // 階段（シーケンス）
-        if (gameStatus.sequence) {
-          const seqDiv = document.createElement('div');
-          seqDiv.style.cssText = `
-            background: linear-gradient(135deg, #00aa00, #66ff66);
-            color: white;
-            padding: 0.5rem 1rem;
-            border-radius: 0.5rem;
-            font-weight: bold;
-            font-size: 1rem;
-            box-shadow: 0 4px 6px rgba(0, 170, 0, 0.3);
-          `;
-          seqDiv.textContent = '📶 階段発動中！';
-          container.appendChild(seqDiv);
-        }
-      }
-
-      function log(message, className = "") {
-        const logDiv = document.getElementById("log");
-        const time = new Date().toLocaleTimeString();
-        const logEntry = document.createElement("div");
-        logEntry.className = className;
-        logEntry.textContent = `[${time}] ${message}`;
-        logDiv.appendChild(logEntry);
-        logDiv.scrollTop = logDiv.scrollHeight;
-      }
-
-      function updateConnectionStatus(connected) {
-        const statusSpan = document.getElementById("connectionStatus");
-        statusSpan.textContent = connected ? "接続中" : "切断";
-        statusSpan.className = connected ? "connected" : "disconnected";
-
-        // ボタンの有効/無効状態を更新
-        document.getElementById("connectBtn").disabled = connected;
-        document.getElementById("disconnectBtn").disabled = !connected;
-        document.getElementById("enterRoomBtn").disabled = !connected;
-      }
-
-      function connect() {
-        const playerName =
-          document.getElementById("playerName").value || "Player";
-
-        try {
-          // 現在のホスト名を使用してWebSocket接続を確立
-          const wsProtocol =
-            window.location.protocol === "https:" ? "wss:" : "ws:";
-          const wsHost = window.location.hostname;
-          const wsPort = "8080";
-          const wsUrl = `${wsProtocol}//${wsHost}:${wsPort}/ws`;
-          console.log(`WebSocket接続先: ${wsUrl}`);
-
-          ws = new WebSocket(wsUrl);
-
-          ws.onopen = function () {
-            log("WebSocket接続が確立されました", "connected");
-            updateConnectionStatus(true);
-
-            // HELLO送信
-            const helloMsg = `type=HELLO name=${playerName}${
-              resumeToken ? ` resumeToken=${resumeToken}` : ""
-            }`;
-            ws.send(helloMsg);
-            log(`送信: ${helloMsg}`);
-          };
-
-          ws.onmessage = function (event) {
-            log(`受信: ${event.data}`, "game-message");
-            handleMessage(event.data);
-          };
-
-          ws.onclose = function () {
-            log("WebSocket接続が閉じられました", "disconnected");
-            updateConnectionStatus(false);
-          };
-
-          ws.onerror = function (error) {
-            log(`WebSocketエラー: ${error}`, "error");
-          };
-        } catch (error) {
-          log(`接続エラー: ${error}`, "error");
-        }
-      }
-
-      function disconnect() {
-        if (ws) {
-          ws.close();
-          ws = null;
-        }
-      }
-
-      function handleMessage(message) {
-        const params = parseMessage(message);
-        const type = params.type;
-
-        switch (type) {
-          case "WELCOME":
-            playerId = params.playerId;
-            resumeToken = params.resumeToken;
-            sessionStorage.setItem("resumeToken", resumeToken);
-            document.getElementById("playerId").textContent = playerId;
-            log(`プレイヤーID取得: ${playerId} (resumeToken: ${resumeToken})`);
-            break;
-
-          case "ROOM_CREATED":
-            currentRoomId = params.roomId;
-            document.getElementById("roomId").textContent = currentRoomId;
-            document.getElementById("startGameBtn").disabled = false;
-            log(`部屋作成: ${currentRoomId}`);
-            break;
-
-          case "JOINED":
-            currentRoomId = params.roomId;
-            document.getElementById("roomId").textContent = currentRoomId;
-            document.getElementById("startGameBtn").disabled = false;
-            log(`部屋参加: ${currentRoomId}`);
-            break;
-
-          case "GAME_STARTED":
-            // ゲーム開始時にフラグをリセット
-            gameFinished = false;
-
-            document.getElementById("playBtn").disabled = false;
-            document.getElementById("passBtn").disabled = false;
-            document.getElementById("autoPlayBtn").disabled = false;
-
-            if (params.hand) {
-              myHand = params.hand.split(",");
-              selectedCards = []; // 選択カードをクリア
-              
-              // 自分の残りカード数を初期化
-              if (playerId) {
-                playerCardsCount[playerId] = myHand.length;
-              }
-              
-              // プレイヤー名情報を設定
-              if (params.currentPlayerName) {
-                playerNames[params.currentPlayer] = params.currentPlayerName;
-                currentPlayerName = params.currentPlayerName;
-              }
-
-              // ゲーム状態を初期化
-              if (params.revolution !== undefined) {
-                gameStatus.revolution = params.revolution === "true";
-              }
-              if (params.jback !== undefined) {
-                gameStatus.jback = params.jback === "true";
-              }
-              if (params.sequence !== undefined) {
-                gameStatus.sequence = params.sequence === "true";
-              }
-
-              // コンポーネントを描画
-              renderHand();
-              renderField([], "ゲーム開始！");
-              renderPlayersInfo();
-              renderGameEffects(); // ゲーム効果を表示
-              
-              updateGameState(params.currentPlayer);
-            }
-            log("ゲーム開始!");
-            break;
-
-          case "START_REQUESTED":
-            log(
-              `${params.playerId} がゲーム開始を要求 (${params.count}/${params.total})`
-            );
-            break;
-
-          case "START_ACKNOWLEDGED":
-            log(`ゲーム開始要求受理 (${params.count}/${params.total})`);
-            break;
-
-          case "MOVE_PLAYED":
-            console.log("MOVE_PLAYEDメッセージ受信:", params);
-            const byName = params.byName || params.by;
-            log(`${byName} が ${params.move} をプレイ`);
-
-            // 現在のプレイヤー名を更新
-            if (params.currentPlayerName) {
-              currentPlayerName = params.currentPlayerName;
-            }
-
-            // PASSの場合は場のカードを更新しない
-            if (params.move !== "PASS") {
-              lastMove = params.move;
-              lastMovePlayer = params.by;
-              
-              // プレフィックスを除去してカードのみ取得
-              const cardsOnly = removeMovePrefix(params.move);
-              // 場のカードを表示（カンマ区切りで配列化）
-              const fieldCards = cardsOnly.split(',');
-              renderField(fieldCards, `${byName} のプレイ`);
-            } else {
-              // PASSの場合は場はそのまま
-              if (lastMove) {
-                const cardsOnly = removeMovePrefix(lastMove);
-                const fieldCards = cardsOnly.split(',');
-                renderField(fieldCards, `${byName} がパス`);
-              } else {
-                renderField([], `${byName} がパス`);
-              }
-            }
-
-            // プレイヤー名情報を更新
-            if (params.byName) {
-              playerNames[params.by] = params.byName;
-            }
-            if (params.currentPlayerName) {
-              playerNames[params.currentPlayer] = params.currentPlayerName;
-            }
-
-            // ゲーム状態情報を更新
-            if (
-              params.gameStatus ||
-              params.revolution !== undefined ||
-              params.jback !== undefined ||
-              params.sequence !== undefined
-            ) {
-              console.log("gameStatus関連パラメータ:", {
-                gameStatus: params.gameStatus,
-                revolution: params.revolution,
-                jback: params.jback,
-                sequence: params.sequence,
-              });
-
-              if (params.revolution !== undefined) {
-                gameStatus.revolution = params.revolution === "true";
-              }
-              if (params.jback !== undefined) {
-                gameStatus.jback = params.jback === "true";
-              }
-              if (params.sequence !== undefined) {
-                gameStatus.sequence = params.sequence === "true";
-              }
-
-              console.log("更新後のgameStatus:", JSON.stringify(gameStatus));
-            } else {
-              console.log("gameStatusがありません！");
-            }
-
-            // 自分がカードを出した場合は手札を更新
-            if (params.by === playerId && params.move !== "PASS") {
-              updateMyHand(params.move);
-              selectedCards = []; // 選択をクリア
-              // 自分の残りカード数を更新
-              playerCardsCount[playerId] = myHand.length;
-              renderHand(); // 手札を再描画
-            }
-
-            // プレイヤー情報を更新
-            renderPlayersInfo();
-            renderGameEffects(); // ゲーム効果を更新
-            
-            updateGameState(params.currentPlayer);
-            break;
-          case "CARDS_REMAINING":
-            log(`${params.playerId} の残り手札: ${params.count}枚`);
-            // 残りカード数を保存
-            if (params.playerId && params.count !== undefined) {
-              playerCardsCount[params.playerId] = parseInt(params.count);
-              // プレイヤー情報を更新
-              renderPlayersInfo();
-            }
-            break;
-
-          case "PLAYER_JOINED":
-            // プレイヤーが部屋に参加した時の情報を更新
-            if (params.playerId && params.seat) {
-              const playerName =
-                params.playerName || params.name || params.playerId;
-              roomPlayers[params.playerId] = {
-                seat: params.seat,
-                name: playerName,
-              };
-              playerNames[params.playerId] = playerName;
-              updatePlayersDisplay();
-              renderPlayersInfo(); // コンポーネント更新
-            }
-            break;
-
-          case "JOINED":
-            // 自分が部屋に参加した時の情報を更新
-            if (params.playerId === playerId) {
-              const playerName =
-                params.playerName ||
-                document.getElementById("playerName").value ||
-                playerId;
-              roomPlayers[playerId] = {
-                seat: params.seat,
-                name: playerName,
-              };
-              playerNames[playerId] = playerName;
-              updatePlayersDisplay();
-              renderPlayersInfo(); // コンポーネント更新
-            }
-            break;
-
-          case "MOVE_ACCEPTED":
-            log(`手が受理されました: ${params.by} - ${params.move}`);
-            break;
-
-          case "EVENT":
-            log(`イベント: ${params.type} - ${params.reason || ""}`);
-            break;
-
-          case "ERROR":
-            log(`エラー: ${params.code} - ${params.msg}`, "error");
-            break;
-
-          case "PONG":
-            log("ハートビート応答受信");
-            break;
-
-          case "PLAYER_ACTION":
-            // プレイヤーの行動情報を更新
-            if (params.playerId && params.action) {
-              playerActions[params.playerId] = {
-                name: params.playerName || params.playerId,
-                action: params.action,
-              };
-              updatePlayersDisplay();
-            }
-            break;
-
-          case "AUTO_PLAY_ENABLED":
-            console.log("Received AUTO_PLAY_ENABLED");
-            isAutoPlay = true;
-            updateAutoPlayButton();
-            log("自動プレイが有効になりました");
-            break;
-
-          case "AUTO_PLAY_DISABLED":
-            console.log("Received AUTO_PLAY_DISABLED");
-            isAutoPlay = false;
-            updateAutoPlayButton();
-            log("自動プレイが無効になりました");
-            break;
-
-          case "FIELD_CLEARED":
-            // 場がクリアされた場合はlastMoveをクリア
-            lastMove = null;
-            lastMovePlayer = null;
-            log("場が流れました");
-            renderField([], "場が流れました"); // 場を空にする
-            updateGameState(null);
-            break;
-
-          case "SPECIAL_EFFECT":
-            // 特別な効果の表示
-            console.log("特別な効果を受信:", params);
-            console.log(
-              "受信したeffect:",
-              params.effect,
-              "active:",
-              params.active
-            );
-            const effect = params.effect;
-            switch (effect) {
-              case "JBACK":
-                const jbackActive = params.active === "true";
-                gameStatus.jback = jbackActive;
-                const jbackStatus = jbackActive ? "発動" : "解除";
-                console.log("Jバック状態を更新:", jbackActive);
-                log(
-                  `Jバック効果が${jbackStatus}されました！`,
-                  "special-effect"
-                );
-                break;
-              case "EIGHT_CUT":
-                log("8切りが発動しました！", "special-effect");
-                break;
-              case "REVOLUTION":
-                const revActive = params.active === "true";
-                gameStatus.revolution = revActive;
-                const revStatus = revActive ? "発動" : "解除";
-                console.log("革命状態を更新:", revActive);
-                log(`革命が${revStatus}されました！`, "special-effect");
-                break;
-            }
-            // 効果の変更後にゲーム状態を更新
-            console.log("ゲーム状態を更新中:", gameStatus);
-            renderGameEffects(); // ゲーム効果を更新
-            updateGameState(currentPlayerName);
-            break;
-
-          case "PLAYER_FINISHED":
-            // プレイヤーの順位表示
-            console.log("プレイヤー終了を受信:", params);
-            console.log(
-              "プレイヤー:",
-              params.playerName || params.playerId,
-              "順位:",
-              params.rank
-            );
-            const finishedPlayerName = params.playerName || params.playerId;
-            log(
-              `${finishedPlayerName} が ${params.rank}位でゴールしました！`,
-              "player-finished"
-            );
-            break;
-
-          case "GAME_FINISHED":
-            // ゲーム終了の表示
-            console.log("ゲーム終了を受信");
-            log("ゲーム終了！", "game-finished");
-            gameFinished = true; // ゲーム終了フラグを設定
-            document.getElementById("playBtn").disabled = true;
-            document.getElementById("passBtn").disabled = true;
-            document.getElementById("autoPlayBtn").disabled = true;
-            break;
-
-          case "FINAL_RANKINGS":
-            // 最終順位の表示
-            // rankings形式: playerId1:rank1:name1,playerId2:rank2:name2,...
-            console.log("FINAL_RANKINGS処理開始");
-            console.log("最終順位を受信:", params);
-            console.log("params.rankings:", params.rankings);
-
-            if (params.rankings) {
-              try {
-                const rankingsText = parseRankings(params.rankings);
-                console.log("parseRankings結果:", rankingsText);
-                log(`最終順位: ${rankingsText}`, "final-rankings");
-
-                // ゲーム盤面に順位を表示
-                console.log("displayFinalRankings呼び出し");
-                displayFinalRankings(params.rankings);
-                console.log("displayFinalRankings完了");
-              } catch (error) {
-                console.error("FINAL_RANKINGS処理エラー:", error);
-                log(`順位表示エラー: ${error.message}`, "error");
-              }
-            } else {
-              console.warn("params.rankingsが存在しません");
-            }
-            break;
-        }
-      }
-
-      function parseMessage(message) {
-        const params = {};
-
-        console.log("parseMessage: 受信メッセージ:", message);
-
-        // typeを先に抽出
-        const typeMatch = message.match(/type=(\S+)/);
-        if (typeMatch) {
-          params.type = typeMatch[1];
-        }
-
-        // rankings=の場合は特別処理
-        // FINAL_RANKINGSメッセージには他のパラメータがないので、rankings=以降全てを取得
-        const rankingsIndex = message.indexOf("rankings=");
-        if (rankingsIndex !== -1) {
-          params.rankings = message
-            .substring(rankingsIndex + "rankings=".length)
-            .trim();
-          console.log("パースされたrankings:", params.rankings);
-        }
-
-        // 通常のパラメータ（空白区切り）
-        const parts = message.trim().split(/\s+/);
-
-        for (const part of parts) {
-          const equalIndex = part.indexOf("=");
-          if (equalIndex > 0) {
-            const key = part.substring(0, equalIndex);
-            let value = part.substring(equalIndex + 1);
-
-            // rankingsは既に処理済み
-            if (key === "rankings") {
-              continue;
-            }
-
-            // クォートを除去
-            if (value.startsWith('"') && value.endsWith('"')) {
-              value = value.slice(1, -1);
-            }
-            params[key] = value;
-          }
-        }
-
-        console.log("parseMessage結果:", params);
-        return params;
-      }
-
-      function enterRoom() {
-        const roomId = document.getElementById("roomIdInput").value.trim();
-        const playerName =
-          document.getElementById("playerName").value || "Player";
-
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          if (roomId) {
-            // 部屋IDが指定されている場合：JOIN_OR_CREATE（存在すれば参加、存在しなければ作成）
-            const msg = `type=JOIN_OR_CREATE roomId=${roomId} name=${playerName} seats=4 ruleset=MVP`;
-            ws.send(msg);
-            log(`送信: ${msg}`);
-          } else {
-            // 部屋IDが空の場合：通常の部屋作成
-            const msg = "type=CREATE_ROOM seats=4 ruleset=MVP";
-            ws.send(msg);
-            log(`送信: ${msg}`);
-          }
-        }
-      }
-
-      function createRoom() {
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          const msg = "type=CREATE_ROOM seats=4 ruleset=MVP";
-          ws.send(msg);
-          log(`送信: ${msg}`);
-        }
-      }
-
-      function joinRoom() {
-        const roomId = document.getElementById("joinRoomId").value;
-        const playerName =
-          document.getElementById("playerName").value || "Player";
-
-        if (ws && ws.readyState === WebSocket.OPEN && roomId) {
-          const msg = `type=JOIN roomId=${roomId} name=${playerName}`;
-          ws.send(msg);
-          log(`送信: ${msg}`);
-        }
-      }
-
-      function startGame() {
-        if (ws && ws.readyState === WebSocket.OPEN && currentRoomId) {
-          const msg = `type=START roomId=${currentRoomId}`;
-          ws.send(msg);
-          log(`送信: ${msg}`);
-        }
-      }
-
-      function playMove() {
-        // 選択されたカードがあればそれを使用、なければ入力フィールドを使用
-        let cardsToPlay = [];
-        
-        if (selectedCards.length > 0) {
-          cardsToPlay = selectedCards;
-        } else {
-          const input = document.getElementById("moveInput").value.trim();
-          if (input) {
-            cardsToPlay = input.split(",").map(c => c.trim()).filter(c => c.length > 0);
-          }
-        }
-
-        if (ws && ws.readyState === WebSocket.OPEN && currentRoomId && cardsToPlay.length > 0) {
-          // カンマ区切りの形式をSINGLE:,PAIR:などの形式に変換
-          const move = formatMove(cardsToPlay.join(','));
-          const msg = `type=PLAY roomId=${currentRoomId} move=${move}`;
-          ws.send(msg);
-          log(`送信: ${msg}`);
-          document.getElementById("moveInput").value = "";
-          // 選択をクリアはしない（サーバーからの応答後にクリアする）
-        } else {
-          log("カードを選択してください", "error");
-        }
-      }
-
-      function formatMove(input) {
-        // カンマで分割してカード数を判定
-        const cards = input
-          .split(",")
-          .map((card) => card.trim())
-          .filter((card) => card.length > 0);
-
-        if (cards.length === 1) {
-          return `SINGLE:${cards[0]}`;
-        } else if (cards.length === 2) {
-          return `PAIR:${cards.join(",")}`;
-        } else if (cards.length === 3) {
-          return `TRIPLE:${cards.join(",")}`;
-        } else if (cards.length === 4) {
-          return `QUADRUPLE:${cards.join(",")}`;
-        } else if (cards.length >= 3) {
-          // 3枚以上は連続とみなす（実際の検証はサーバー側で）
-          return `SEQUENCE:${cards.join(",")}`;
-        }
-
-        return input; // フォールバック
-      }
-
-      function pass() {
-        if (ws && ws.readyState === WebSocket.OPEN && currentRoomId) {
-          const msg = `type=PASS roomId=${currentRoomId}`;
-          ws.send(msg);
-          log(`送信: ${msg}`);
-          selectedCards = []; // 選択をクリア
-          renderHand(); // 手札を再描画
-        }
-      }
-
-      function sendHeartbeat() {
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          const msg = "type=HEARTBEAT";
-          ws.send(msg);
-          log(`送信: ${msg}`);
-        }
-      }
-
-      function updateGameState(currentPlayer) {
-        // ゲームが終了している場合は何もしない（順位表示を維持）
-        if (gameFinished) {
-          console.log("ゲーム終了済みのため、updateGameStateをスキップ");
-          return;
-        }
-
-        currentPlayerName = getPlayerName(currentPlayer);
-        const gameStateDiv = document.getElementById("gameState");
-
-        let html = "<h4>ゲーム状況</h4>";
-
-        // 自分の手札を表示
-        if (myHand.length > 0) {
-          html += `<div><strong>自分の手札:</strong> ${myHand.join(
-            ", "
-          )}</div>`;
-        }
-
-        // 最後に出された手を表示
-        if (lastMove && lastMovePlayer) {
-          const lastPlayerName = getPlayerName(lastMovePlayer);
-          html += `<div><strong>場に出ているカード:</strong> ${lastMove} (${lastPlayerName}が出した)</div>`;
-        } else {
-          html += `<div><strong>場に出ているカード:</strong> なし（新しいラウンド）</div>`;
-        }
-
-        // 現在のプレイヤーを表示
-        if (currentPlayerName) {
-          html += `<div><strong>現在のプレイヤー:</strong> ${currentPlayerName}</div>`;
-        }
-
-        // ゲーム効果を表示（各効果を個別に表示）
-        html += "<div><strong>ゲーム効果:</strong></div>";
-        console.log(
-          "効果チェック - revolution:",
-          gameStatus.revolution,
-          "jback:",
-          gameStatus.jback,
-          "sequence:",
-          gameStatus.sequence
-        );
-        html += `<div>　革命: ${
-          gameStatus.revolution
-            ? "<span style='color: red; font-weight: bold;'>発動中</span>"
-            : "なし"
-        }</div>`;
-        html += `<div>　Jバック: ${
-          gameStatus.jback
-            ? "<span style='color: blue; font-weight: bold;'>発動中</span>"
-            : "なし"
-        }</div>`;
-        html += `<div>　階段: ${
-          gameStatus.sequence
-            ? "<span style='color: green; font-weight: bold;'>発動中</span>"
-            : "なし"
-        }</div>`;
-        console.log("gameStatus:", JSON.stringify(gameStatus));
-
-        gameStateDiv.innerHTML = html;
-      }
-
-      function updateMyHand(move) {
-        // 出したカードを手札から除去
-        if (move && move !== "PASS") {
-          // moveからカード情報を抽出して手札から削除
-          const cards = extractCardsFromMove(move);
-          cards.forEach((card) => {
-            const index = myHand.indexOf(card);
-            if (index > -1) {
-              myHand.splice(index, 1);
-            }
-          });
-          updateGameState(null); // 手札表示を更新
-        }
-      }
-
-      function extractCardsFromMove(move) {
-        // moveの形式: SINGLE:8S, PAIR:8S,8D など
-        if (move.includes(":")) {
-          const cardsPart = move.split(":")[1];
-          return cardsPart.split(",");
-        }
-        return [];
-      }
-
-      function getPlayerName(playerId) {
-        if (!playerId) return null;
-        // playerNamesを優先、次にroomPlayers、最後にplayerId自体
-        if (playerNames[playerId]) {
-          return playerNames[playerId];
-        }
-        if (roomPlayers[playerId]) {
-          return roomPlayers[playerId].name;
-        }
-        return playerId; // フォールバック
-      }
-
-      function updatePlayersDisplay() {
-        const playersDiv = document.getElementById("playersList");
-
-        if (Object.keys(roomPlayers).length === 0) {
-          playersDiv.innerHTML = "<p>参加者がいません</p>";
-          return;
-        }
-
-        let html = "<h4>参加プレイヤー</h4>";
-        Object.entries(roomPlayers).forEach(([id, player]) => {
-          const action = playerActions[id]
-            ? playerActions[id].action
-            : "待機中";
-          html += `<div>座席${player.seat}: ${player.name}<br>　最新行動: ${action}</div>`;
-        });
-
-        playersDiv.innerHTML = html;
-      }
-
-      function toggleAutoPlay() {
-        console.log("toggleAutoPlay called, isAutoPlay:", isAutoPlay);
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          const enable = !isAutoPlay;
-          const msg = `type=AUTO_PLAY enable=${enable}`;
-          console.log("Sending AUTO_PLAY message:", msg);
-          ws.send(msg);
-          log(`送信: ${msg}`);
-        } else {
-          console.log("WebSocket not open");
-        }
-      }
-
-      function updateAutoPlayButton() {
-        console.log("updateAutoPlayButton called, isAutoPlay:", isAutoPlay);
-        const autoPlayBtn = document.getElementById("autoPlayBtn");
-        if (!autoPlayBtn) {
-          console.log("autoPlayBtn not found!");
-          return;
-        }
-        if (isAutoPlay) {
-          autoPlayBtn.textContent = "自動プレイ停止";
-          autoPlayBtn.classList.add("active");
-          console.log("Button set to red (active)");
-        } else {
-          autoPlayBtn.textContent = "自動プレイ開始";
-          autoPlayBtn.classList.remove("active");
-          console.log("Button set to blue (inactive)");
-        }
-      }
-
-      function updateGameStatus(statusStr) {
-        console.log("updateGameStatus呼び出し - statusStr:", statusStr);
-        const params = {};
-        statusStr.split(" ").forEach((item) => {
-          const [key, value] = item.split("=");
-          params[key] = value === "true";
-          console.log(`  パース: ${key} = ${value} => ${value === "true"}`);
-        });
-
-        console.log("パース結果:", params);
-        gameStatus.revolution = params.revolution || false;
-        gameStatus.jback = params.jback || false;
-        gameStatus.sequence = params.sequence || false;
-        console.log("更新後のgameStatus:", JSON.stringify(gameStatus));
-      }
-
-      function clearLog() {
-        document.getElementById("log").innerHTML = "";
-      }
-
-      /**
-       * 順位情報をパースして読みやすい形式に変換
-       * 形式: playerId1:rank1:name1,playerId2:rank2:name2,...
-       */
-      function parseRankings(rankingsStr) {
-        const rankings = [];
-        const entries = rankingsStr.split(",");
-
-        for (const entry of entries) {
-          const parts = entry.split(":");
-          if (parts.length >= 3) {
-            const playerId = parts[0];
-            const rank = parts[1];
-            const name = parts.slice(2).join(":"); // 名前にコロンが含まれる場合に対応
-            rankings.push({
-              rank: parseInt(rank),
-              name: name,
-              playerId: playerId,
-            });
-          }
-        }
-
-        // 順位順にソート
-        rankings.sort((a, b) => a.rank - b.rank);
-
-        // 文字列に変換
-        return rankings.map((r) => `${r.rank}位: ${r.name}`).join(", ");
-      }
-
-      /**
-       * 最終順位をゲーム盤面に表示
-       */
-      function displayFinalRankings(rankingsStr) {
-        console.log("displayFinalRankings開始, rankingsStr:", rankingsStr);
-
-        const rankings = [];
-        const entries = rankingsStr.split(",");
-        console.log("entries:", entries);
-
-        for (const entry of entries) {
-          const parts = entry.split(":");
-          console.log("entry:", entry, "parts:", parts);
-          if (parts.length >= 3) {
-            const playerId = parts[0];
-            const rank = parts[1];
-            const name = parts.slice(2).join(":");
-            rankings.push({
-              rank: parseInt(rank),
-              name: name,
-              playerId: playerId,
-            });
-          }
-        }
-
-        console.log("パース後のrankings:", rankings);
-
-        // 順位順にソート
-        rankings.sort((a, b) => a.rank - b.rank);
-        console.log("ソート後のrankings:", rankings);
-
-        // fieldContainerに表示
-        const container = document.getElementById("fieldContainer");
-        console.log("fieldContainer:", container);
-
-        if (!container) return;
-
-        container.innerHTML = '';
-        container.className = 'relative flex flex-col items-center justify-center w-full min-h-[250px] bg-green-800/50 rounded-3xl border-4 border-green-700 p-4';
-        container.style.backgroundColor = 'rgba(22, 101, 52, 0.5)';
-        container.style.borderColor = '#15803d';
-        container.style.borderWidth = '4px';
-        container.style.borderRadius = '1.5rem';
-
-        // タイトル
-        const titleDiv = document.createElement('div');
-        titleDiv.style.cssText = 'font-size: 2rem; font-weight: bold; color: #ffd700; margin-bottom: 1.5rem; text-shadow: 2px 2px 4px rgba(0,0,0,0.5);';
-        titleDiv.textContent = '🏆 最終順位 🏆';
-        container.appendChild(titleDiv);
-
-        // 順位リスト
-        const rankingsContainer = document.createElement('div');
-        rankingsContainer.style.cssText = 'display: flex; flex-direction: column; gap: 0.75rem; width: 100%;';
-
-        for (const ranking of rankings) {
-          let medal = "";
-          let bgColor = "#f8f9fa";
-          if (ranking.rank === 1) {
-            medal = "🥇";
-            bgColor = "linear-gradient(135deg, #ffd700, #ffed4e)";
-          } else if (ranking.rank === 2) {
-            medal = "🥈";
-            bgColor = "linear-gradient(135deg, #c0c0c0, #e8e8e8)";
-          } else if (ranking.rank === 3) {
-            medal = "🥉";
-            bgColor = "linear-gradient(135deg, #cd7f32, #e8a87c)";
-          }
-
-          const rankDiv = document.createElement('div');
-          rankDiv.style.cssText = `
-            background: ${bgColor};
-            padding: 1rem;
-            border-radius: 0.5rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
-            max-width: 400px;
-            margin: 0 auto;
-            width: 100%;
-          `;
-
-          const leftSpan = document.createElement('span');
-          leftSpan.style.cssText = 'font-size: 1.5rem; font-weight: bold; color: #333;';
-          leftSpan.textContent = `${medal} ${ranking.rank}位`;
-
-          const rightSpan = document.createElement('span');
-          rightSpan.style.cssText = 'font-size: 1.25rem; font-weight: bold; color: #333;';
-          rightSpan.textContent = ranking.name;
-
-          rankDiv.appendChild(leftSpan);
-          rankDiv.appendChild(rightSpan);
-          rankingsContainer.appendChild(rankDiv);
-        }
-
-        container.appendChild(rankingsContainer);
-        console.log("displayFinalRankings完了");
-      }
-
-      // ページ離脱時にWebSocket切断
-      window.addEventListener("beforeunload", function () {
-        if (ws) {
-          ws.close();
-        }
-      });
-    </script>
-  </body>
-</html>
+<!DOCTYPE html><!DOCTYPE html>
+
+<html lang="ja"><html lang="ja">
+
+  <head>  <head>
+
+    <meta charset="UTF-8" />    <meta charset="UTF-8" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>大富豪ゲーム</title>    <title>大富豪ゲーム</title>
+
+    <!-- CSS読み込み（番号順に読み込むことが重要） -->    <!-- CSS読み込み（番号順に読み込むことが重要） -->
+
+    <link rel="stylesheet" href="css/10-variables.css">    <link rel="stylesheet" href="css/10-variables.css">
+
+    <link rel="stylesheet" href="css/20-base.css">    <link rel="stylesheet" href="css/20-base.css">
+
+    <link rel="stylesheet" href="css/30-layout.css">    <link rel="stylesheet" href="css/30-layout.css">
+
+    <link rel="stylesheet" href="css/40-components.css">    <link rel="stylesheet" href="css/40-components.css">
+
+    <link rel="stylesheet" href="css/50-utilities.css">    <link rel="stylesheet" href="css/50-utilities.css">
+
+  </head>  </head>
+
+  <body>  <body>
+
+    <div class="container">    <div class="container">
+
+      <h1>大富豪ゲーム - WebSocketクライアント</h1>      <h1>大富豪ゲーム - WebSocketクライアント</h1>
+
+
+
+      <div class="status">      <div class="status">
+
+        <strong>接続状態:</strong>        <strong>接続状態:</strong>
+
+        <span id="connectionStatus" class="disconnected">未接続</span>        <span id="connectionStatus" class="disconnected">未接続</span>
+
+        <strong>プレイヤーID:</strong> <span id="playerId">-</span>        <strong>プレイヤーID:</strong> <span id="playerId">-</span>
+
+        <strong>部屋ID:</strong> <span id="roomId">-</span>        <strong>部屋ID:</strong> <span id="roomId">-</span>
+
+      </div>      </div>
+
+
+
+      <div class="game-area">      <div class="game-area">
+
+        <div class="controls">        <div class="controls">
+
+          <h3>接続・部屋操作</h3>          <h3>接続・部屋操作</h3>
+
+          <div>          <div>
+
+            <input            <input
+
+              type="text"              type="text"
+
+              id="playerName"              id="playerName"
+
+              placeholder="プレイヤー名"              placeholder="プレイヤー名"
+
+              value="テストプレイヤー"              value="テストプレイヤー"
+
+            />            />
+
+            <button id="connectBtn" onclick="connect()">接続</button>            <button id="connectBtn" onclick="connect()">接続</button>
+
+            <button id="disconnectBtn" onclick="disconnect()" disabled>            <button id="disconnectBtn" onclick="disconnect()" disabled>
+
+              切断              切断
+
+            </button>            </button>
+
+          </div>          </div>
+
+
+
+          <div>          <div>
+
+            <input            <input
+
+              type="text"              type="text"
+
+              id="roomIdInput"              id="roomIdInput"
+
+              placeholder="部屋ID（空白で自動生成）"              placeholder="部屋ID（空白で自動生成）"
+
+            />            />
+
+            <button id="enterRoomBtn" onclick="enterRoom()" disabled>            <button id="enterRoomBtn" onclick="enterRoom()" disabled>
+
+              部屋に入る              部屋に入る
+
+            </button>            </button>
+
+          </div>          </div>
+
+
+
+          <div>          <div>
+
+            <button id="startGameBtn" onclick="startGame()" disabled>            <button id="startGameBtn" onclick="startGame()" disabled>
+
+              ゲーム開始              ゲーム開始
+
+            </button>            </button>
+
+          </div>          </div>
+
+
+
+          <h3>ゲーム操作</h3>          <h3>ゲーム操作</h3>
+
+          <div>          <div>
+
+            <input            <input
+
+              type="text"              type="text"
+
+              id="moveInput"              id="moveInput"
+
+              placeholder="例: 8S または 8S,8D"              placeholder="例: 8S または 8S,8D"
+
+            />            />
+
+            <button id="playBtn" onclick="playMove()" disabled>出す</button>            <button id="playBtn" onclick="playMove()" disabled>出す</button>
+
+            <button id="passBtn" onclick="pass()" disabled>パス</button>            <button id="passBtn" onclick="pass()" disabled>パス</button>
+
+            <button id="autoPlayBtn" onclick="toggleAutoPlay()" disabled>            <button id="autoPlayBtn" onclick="toggleAutoPlay()" disabled>
+
+              自動プレイ              自動プレイ
+
+            </button>            </button>
+
+          </div>          </div>
+
+
+
+          <div>          <div>
+
+            <button onclick="sendHeartbeat()">ハートビート送信</button>            <button onclick="sendHeartbeat()">ハートビート送信</button>
+
+          </div>          </div>
+
+        </div>        </div>
+
+
+
+        <div class="game-board">        <div class="game-board">
+
+          <h3>ゲーム盤面</h3>          <h3>ゲーム盤面</h3>
+
+          <!-- プレイヤー情報（上部） -->          <!-- プレイヤー情報（上部） -->
+
+          <div id="playersContainer" style="margin-bottom: 20px;">          <div id="playersContainer" style="margin-bottom: 20px;">
+
+            <p>参加者がいません</p>            <p>参加者がいません</p>
+
+          </div>          </div>
+
+                    
+
+          <!-- 場のカード -->          <!-- 場のカード -->
+
+          <div id="fieldContainer" style="margin-bottom: 20px;">          <div id="fieldContainer" style="margin-bottom: 20px;">
+
+            <p>ゲームが開始されていません</p>            <p>ゲームが開始されていません</p>
+
+          </div>          </div>
+
+                    
+
+          <!-- ゲーム効果表示 -->          <!-- ゲーム効果表示 -->
+
+          <div id="gameEffectsContainer" style="margin-bottom: 20px; text-align: center;">          <div id="gameEffectsContainer" style="margin-bottom: 20px; text-align: center;">
+
+            <!-- ゲーム効果がここに表示されます -->            <!-- ゲーム効果がここに表示されます -->
+
+          </div>          </div>
+
+                    
+
+          <!-- 手札 -->          <!-- 手札 -->
+
+          <div id="handContainer" style="margin-bottom: 20px;">          <div id="handContainer" style="margin-bottom: 20px;">
+
+            <!-- 手札がここに表示されます -->            <!-- 手札がここに表示されます -->
+
+          </div>          </div>
+
+                    
+
+          <!-- 旧形式のゲーム状態表示（下位互換用） -->          <!-- 旧形式のゲーム状態表示（下位互換用） -->
+
+          <div id="gameState" style="display:none;">          <div id="gameState" style="display:none;">
+
+            <p>ゲームが開始されていません</p>            <p>ゲームが開始されていません</p>
+
+          </div>          </div>
+
+        </div>        </div>
+
+
+
+        <div class="players">        <div class="players">
+
+          <h3>プレイヤー情報（詳細）</h3>          <h3>プレイヤー情報（詳細）</h3>
+
+          <div id="playersList">          <div id="playersList">
+
+            <p>参加者がいません</p>            <p>参加者がいません</p>
+
+          </div>          </div>
+
+        </div>        </div>
+
+      </div>      </div>
+
+
+
+      <div style="margin-top: 20px">      <div style="margin-top: 20px">
+
+        <h3>通信ログ</h3>        <h3>通信ログ</h3>
+
+        <div id="log" class="log"></div>        <div id="log" class="log"></div>
+
+        <button onclick="clearLog()">ログクリア</button>        <button onclick="clearLog()">ログクリア</button>
+
+      </div>      </div>
+
+    </div>    </div>
+
+
+
+    <!-- JavaScriptモジュールの読み込み -->    <!-- JavaScriptモジュールの読み込み -->
+
+    <script type="module" src="js/main.js"></script>    <script type="module" src="js/main.js"></script>
+
+  </body>  </body>
+
+</html></html>
+

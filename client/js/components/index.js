@@ -8,3 +8,4 @@ export * from './HandComponent.js';
 export * from './FieldComponent.js';
 export * from './PlayerInfoComponent.js';
 export * from './GameEffectsComponent.js';
+export * from './RankingsComponent.js';
