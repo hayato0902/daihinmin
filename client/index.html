@@ -193,18 +193,34 @@
               切断
             </button>
           </div>
-
+          
+          <h3>部屋ID</h3>
+          <input
+            type="text"
+            id="roomIdInput"
+            placeholder="部屋ID（空白で自動生成）"
+          />
+          
+          <h3>部屋作成</h3>
           <div>
             <input
-              type="text"
-              id="roomIdInput"
-              placeholder="部屋ID（空白で自動生成）"
+              type="value"
+              id="playerCount"
+              placeholder="プレイ人数"
             />
-            <button id="enterRoomBtn" onclick="enterRoom()" disabled>
-              部屋に入る
+            <button id="createRoomBtn" onclick="createRoom()" disabled>
+              部屋を作成
             </button>
           </div>
 
+          <h3>部屋参加</h3>
+          <div>
+            <button id="enterRoomBtn" onclick="enterRoom()" disabled>
+              部屋に参加
+            </button>
+          </div>
+
+          <h3>ゲーム開始</h3>
           <div>
             <button id="startGameBtn" onclick="startGame()" disabled>
               ゲーム開始
@@ -672,6 +688,7 @@
         document.getElementById("connectBtn").disabled = connected;
         document.getElementById("disconnectBtn").disabled = !connected;
         document.getElementById("enterRoomBtn").disabled = !connected;
+        document.getElementById("createRoomBtn").disabled = !connected;
       }
 
       function connect() {
@@ -1167,7 +1184,12 @@
 
       function createRoom() {
         if (ws && ws.readyState === WebSocket.OPEN) {
-          const msg = "type=CREATE_ROOM seats=4 ruleset=MVP";
+          const playerCount = document.getElementById("playerCount").value;
+          const roomId = document.getElementById("roomIdInput").value.trim();
+          const playerName =
+            document.getElementById("playerName").value || "Player";
+          
+          const msg = `type=CREATE_ROOM roomId=${roomId} name=${playerName} seats=${playerCount} ruleset=MVP`;
           ws.send(msg);
           log(`送信: ${msg}`);
         }

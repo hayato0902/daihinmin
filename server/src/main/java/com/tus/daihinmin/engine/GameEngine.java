@@ -22,16 +22,19 @@ public class GameEngine {
     /**
      * ゲームを初期化（手札分配など）
      */
-    public GameContext initializeGame(String roomId, List<String> playerIds) {
+    public GameContext initializeGame(String roomId, int seats, List<String> playerIds) {
         GameContext context = new GameContext(roomId);
         
         // デッキを作成してシャッフル
         List<Card> deck = createDeck();
         Collections.shuffle(deck);
         
+        
+        
         // 手札を分配（各プレイヤー13枚ずつ）
         Map<String, List<Card>> hands = new HashMap<>();
-        int cardsPerPlayer = 13;
+        int cardsPerPlayer = 52 / seats;
+        int dealedCards = 0;
         
         for (int i = 0; i < playerIds.size(); i++) {
             String playerId = playerIds.get(i);
@@ -39,6 +42,7 @@ public class GameEngine {
             
             for (int j = 0; j < cardsPerPlayer; j++) {
                 hand.add(deck.get(i * cardsPerPlayer + j));
+                dealedCards++;
             }
             
             // 手札をソート（強い順）
@@ -46,6 +50,20 @@ public class GameEngine {
                 Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
             
             hands.put(playerId, hand);
+        }
+        
+        for (int i = 0; dealedCards < 52; i++) {
+          String playerId = playerIds.get(i);
+          List<Card> hand = new ArrayList<>();
+          
+          hand.add(deck.get(dealedCards));
+          dealedCards++;
+          
+          // 手札をソート（強い順）
+          Collections.sort(hand, (a, b) -> 
+              Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
+          
+          hands.put(playerId, hand);
         }
         
         context.setPlayerHands(hands);
