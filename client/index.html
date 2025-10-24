@@ -293,7 +293,7 @@
       let ws = null;
       let playerId = null;
       let currentRoomId = null;
-      let resumeToken = localStorage.getItem("resumeToken");
+      let resumeToken = sessionStorage.getItem("resumeToken");
       let myHand = [];
       let lastMove = null;
       let lastMovePlayer = null;
@@ -734,7 +734,7 @@
           case "WELCOME":
             playerId = params.playerId;
             resumeToken = params.resumeToken;
-            localStorage.setItem("resumeToken", resumeToken);
+            sessionStorage.setItem("resumeToken", resumeToken);
             document.getElementById("playerId").textContent = playerId;
             log(`プレイヤーID取得: ${playerId} (resumeToken: ${resumeToken})`);
             break;
@@ -830,6 +830,13 @@
 
           case "MOVE_PLAYED":
             console.log("MOVE_PLAYEDメッセージ受信:", params);
+            
+            // ゲーム終了後はMOVE_PLAYEDを無視
+            if (gameFinished) {
+              console.log("ゲーム終了済みのため、MOVE_PLAYEDをスキップ");
+              break;
+            }
+
             const byName = params.byName || params.by;
             log(`${byName} が ${params.move} をプレイ`);
 
@@ -979,6 +986,12 @@
             break;
 
           case "FIELD_CLEARED":
+            // ゲーム終了後はFIELD_CLEAREDを無視
+            if (gameFinished) {
+              console.log("ゲーム終了済みのため、FIELD_CLEAREDをスキップ");
+              break;
+            }
+
             // 場がクリアされた場合はlastMoveをクリア
             lastMove = null;
             lastMovePlayer = null;
@@ -988,6 +1001,12 @@
             break;
 
           case "SPECIAL_EFFECT":
+            // ゲーム終了後は特別効果を処理しない
+            if (gameFinished) {
+              console.log("ゲーム終了済みのため、SPECIAL_EFFECTをスキップ");
+              break;
+            }
+
             // 特別な効果の表示
             console.log("特別な効果を受信:", params);
             console.log(
