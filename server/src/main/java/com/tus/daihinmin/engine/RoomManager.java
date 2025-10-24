@@ -115,7 +115,7 @@ public class RoomManager {
             }
             
             int seat = players.size() + 1;
-            players.put(seat, new Player(playerId, playerName, seat));
+            players.put(seat, new Player(playerId, playerName, seat, PlayerState.WAITING));
             return true;
         }
         
@@ -179,16 +179,19 @@ public class RoomManager {
         private final String playerId;
         private final String playerName;
         private final int seat;
+        private final PlayerState condition;
         
-        public Player(String playerId, String playerName, int seat) {
+        public Player(String playerId, String playerName, int seat, PlayerState condition) {
             this.playerId = playerId;
             this.playerName = playerName;
             this.seat = seat;
+            this.condition = condition;
         }
         
         public String getPlayerId() { return playerId; }
         public String getPlayerName() { return playerName; }
         public int getSeat() { return seat; }
+        public PlayerState getCondition() { return condition; }
     }
     
     /**
@@ -198,5 +201,15 @@ public class RoomManager {
         WAITING,    // 待機中
         PLAYING,    // プレイ中
         FINISHED    // 終了
+    }
+    
+    /**
+     * プレイヤーの状態
+     */
+    public enum PlayerState {
+      WAITING,
+      PLAYING,
+      WIN,
+      LOSE
     }
 }
