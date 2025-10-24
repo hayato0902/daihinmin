@@ -266,6 +266,12 @@ function handleGameStarted(params, callbacks) {
 function handleMovePlayed(params, callbacks) {
   console.log('MOVE_PLAYEDメッセージ受信:', params);
   
+  // ゲーム終了後は盤面更新をスキップ
+  if (gameState.isGameFinished()) {
+    console.log('ゲーム終了済みのため、MOVE_PLAYEDをスキップ');
+    return;
+  }
+  
   const byName = params.byName || params.by;
   log(`${byName} が ${params.move} をプレイ`);
   
@@ -405,6 +411,12 @@ function handleAutoPlayDisabled(callbacks) {
  * FIELD_CLEAREDメッセージ処理
  */
 function handleFieldCleared(callbacks) {
+  // ゲーム終了後は盤面更新をスキップ
+  if (gameState.isGameFinished()) {
+    console.log('ゲーム終了済みのため、FIELD_CLEAREDをスキップ');
+    return;
+  }
+  
   gameState.clearField();
   log('場が流れました');
   renderField([], '場が流れました');
@@ -415,6 +427,12 @@ function handleFieldCleared(callbacks) {
  */
 function handleSpecialEffect(params, callbacks) {
   console.log('特別な効果を受信:', params);
+  
+  // ゲーム終了後は特殊効果の表示をスキップ
+  if (gameState.isGameFinished()) {
+    console.log('ゲーム終了済みのため、SPECIAL_EFFECTをスキップ');
+    return;
+  }
   
   const effect = params.effect;
   const active = params.active === 'true';

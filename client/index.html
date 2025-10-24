@@ -1,126 +1,249 @@
-<!DOCTYPE html><!DOCTYPE html>
+<!DOCTYPE html><!DOCTYPE html><!DOCTYPE html>
 
-<html lang="ja"><html lang="ja">
+<html lang="ja">
 
-  <head>  <head>
+  <head><html lang="ja"><html lang="ja">
 
-    <meta charset="UTF-8" />    <meta charset="UTF-8" />
+    <meta charset="UTF-8" />
 
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />  <head>  <head>
 
-    <title>大富豪ゲーム</title>    <title>大富豪ゲーム</title>
+    <title>大富豪ゲーム</title>
 
-    <!-- CSS読み込み（番号順に読み込むことが重要） -->    <!-- CSS読み込み（番号順に読み込むことが重要） -->
+    <!-- CSS読み込み（番号順に読み込むことが重要） -->    <meta charset="UTF-8" />    <meta charset="UTF-8" />
 
-    <link rel="stylesheet" href="css/10-variables.css">    <link rel="stylesheet" href="css/10-variables.css">
+    <link rel="stylesheet" href="css/10-variables.css">
+
+    <link rel="stylesheet" href="css/20-base.css">    <meta name="viewport" content="width=device-width, initial-scale=1.0" />    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <link rel="stylesheet" href="css/30-layout.css">
+
+    <link rel="stylesheet" href="css/40-components.css">    <title>大富豪ゲーム</title>    <title>大富豪ゲーム</title>
+
+    <link rel="stylesheet" href="css/50-utilities.css">
+
+  </head>    <!-- CSS読み込み（番号順に読み込むことが重要） -->    <!-- CSS読み込み（番号順に読み込むことが重要） -->
+
+  <body>
+
+    <div class="container">    <link rel="stylesheet" href="css/10-variables.css">    <link rel="stylesheet" href="css/10-variables.css">
+
+      <h1>大富豪ゲーム - WebSocketクライアント</h1>
 
     <link rel="stylesheet" href="css/20-base.css">    <link rel="stylesheet" href="css/20-base.css">
 
-    <link rel="stylesheet" href="css/30-layout.css">    <link rel="stylesheet" href="css/30-layout.css">
+      <div class="status">
 
-    <link rel="stylesheet" href="css/40-components.css">    <link rel="stylesheet" href="css/40-components.css">
+        <strong>接続状態:</strong>    <link rel="stylesheet" href="css/30-layout.css">    <link rel="stylesheet" href="css/30-layout.css">
 
-    <link rel="stylesheet" href="css/50-utilities.css">    <link rel="stylesheet" href="css/50-utilities.css">
+        <span id="connectionStatus" class="disconnected">未接続</span>
 
-  </head>  </head>
+        <strong>プレイヤーID:</strong> <span id="playerId">-</span>    <link rel="stylesheet" href="css/40-components.css">    <link rel="stylesheet" href="css/40-components.css">
 
-  <body>  <body>
+        <strong>部屋ID:</strong> <span id="roomId">-</span>
 
-    <div class="container">    <div class="container">
-
-      <h1>大富豪ゲーム - WebSocketクライアント</h1>      <h1>大富豪ゲーム - WebSocketクライアント</h1>
+      </div>    <link rel="stylesheet" href="css/50-utilities.css">    <link rel="stylesheet" href="css/50-utilities.css">
 
 
 
-      <div class="status">      <div class="status">
+      <div class="game-area">  </head>  </head>
 
-        <strong>接続状態:</strong>        <strong>接続状態:</strong>
+        <div class="controls">
 
-        <span id="connectionStatus" class="disconnected">未接続</span>        <span id="connectionStatus" class="disconnected">未接続</span>
+          <h3>接続・部屋操作</h3>  <body>  <body>
 
-        <strong>プレイヤーID:</strong> <span id="playerId">-</span>        <strong>プレイヤーID:</strong> <span id="playerId">-</span>
+          <div>
 
-        <strong>部屋ID:</strong> <span id="roomId">-</span>        <strong>部屋ID:</strong> <span id="roomId">-</span>
+            <input    <div class="container">    <div class="container">
 
-      </div>      </div>
+              type="text"
+
+              id="playerName"      <h1>大富豪ゲーム - WebSocketクライアント</h1>      <h1>大富豪ゲーム - WebSocketクライアント</h1>
+
+              placeholder="プレイヤー名"
+
+              value="テストプレイヤー"
+
+            />
+
+            <button id="connectBtn" onclick="connect()">接続</button>      <div class="status">      <div class="status">
+
+            <button id="disconnectBtn" onclick="disconnect()" disabled>
+
+              切断        <strong>接続状態:</strong>        <strong>接続状態:</strong>
+
+            </button>
+
+          </div>        <span id="connectionStatus" class="disconnected">未接続</span>        <span id="connectionStatus" class="disconnected">未接続</span>
 
 
 
-      <div class="game-area">      <div class="game-area">
+          <div>        <strong>プレイヤーID:</strong> <span id="playerId">-</span>        <strong>プレイヤーID:</strong> <span id="playerId">-</span>
+
+            <input
+
+              type="text"        <strong>部屋ID:</strong> <span id="roomId">-</span>        <strong>部屋ID:</strong> <span id="roomId">-</span>
+
+              id="roomIdInput"
+
+              placeholder="部屋ID（空白で自動生成）"      </div>      </div>
+
+            />
+
+            <button id="enterRoomBtn" onclick="enterRoom()" disabled>
+
+              部屋に入る
+
+            </button>      <div class="game-area">      <div class="game-area">
+
+          </div>
 
         <div class="controls">        <div class="controls">
 
-          <h3>接続・部屋操作</h3>          <h3>接続・部屋操作</h3>
+          <div>
 
-          <div>          <div>
+            <button id="startGameBtn" onclick="startGame()" disabled>          <h3>接続・部屋操作</h3>          <h3>接続・部屋操作</h3>
+
+              ゲーム開始
+
+            </button>          <div>          <div>
+
+          </div>
 
             <input            <input
 
-              type="text"              type="text"
+          <h3>ゲーム操作</h3>
 
-              id="playerName"              id="playerName"
+          <div>              type="text"              type="text"
 
-              placeholder="プレイヤー名"              placeholder="プレイヤー名"
+            <input
 
-              value="テストプレイヤー"              value="テストプレイヤー"
+              type="text"              id="playerName"              id="playerName"
 
-            />            />
+              id="moveInput"
 
-            <button id="connectBtn" onclick="connect()">接続</button>            <button id="connectBtn" onclick="connect()">接続</button>
+              placeholder="例: 8S または 8S,8D"              placeholder="プレイヤー名"              placeholder="プレイヤー名"
+
+            />
+
+            <button id="playBtn" onclick="playMove()" disabled>出す</button>              value="テストプレイヤー"              value="テストプレイヤー"
+
+            <button id="passBtn" onclick="pass()" disabled>パス</button>
+
+            <button id="autoPlayBtn" onclick="toggleAutoPlay()" disabled>            />            />
+
+              自動プレイ
+
+            </button>            <button id="connectBtn" onclick="connect()">接続</button>            <button id="connectBtn" onclick="connect()">接続</button>
+
+          </div>
 
             <button id="disconnectBtn" onclick="disconnect()" disabled>            <button id="disconnectBtn" onclick="disconnect()" disabled>
 
-              切断              切断
+          <div>
 
-            </button>            </button>
+            <button onclick="sendHeartbeat()">ハートビート送信</button>              切断              切断
 
-          </div>          </div>
+          </div>
+
+        </div>            </button>            </button>
 
 
 
-          <div>          <div>
+        <div class="game-board">          </div>          </div>
+
+          <h3>ゲーム盤面</h3>
+
+          <!-- プレイヤー情報（上部） -->
+
+          <div id="playersContainer" style="margin-bottom: 20px;">
+
+            <p>参加者がいません</p>          <div>          <div>
+
+          </div>
+
+                      <input            <input
+
+          <!-- 場のカード -->
+
+          <div id="fieldContainer" style="margin-bottom: 20px;">              type="text"              type="text"
+
+            <p>ゲームが開始されていません</p>
+
+          </div>              id="roomIdInput"              id="roomIdInput"
+
+          
+
+          <!-- ゲーム効果表示 -->              placeholder="部屋ID（空白で自動生成）"              placeholder="部屋ID（空白で自動生成）"
+
+          <div id="gameEffectsContainer" style="margin-bottom: 20px; text-align: center;">
+
+            <!-- ゲーム効果がここに表示されます -->            />            />
+
+          </div>
+
+                      <button id="enterRoomBtn" onclick="enterRoom()" disabled>            <button id="enterRoomBtn" onclick="enterRoom()" disabled>
+
+          <!-- 手札 -->
+
+          <div id="handContainer" style="margin-bottom: 20px;">              部屋に入る              部屋に入る
+
+            <!-- 手札がここに表示されます -->
+
+          </div>            </button>            </button>
+
+          
+
+          <!-- 旧形式のゲーム状態表示（下位互換用） -->          </div>          </div>
+
+          <div id="gameState" style="display:none;">
+
+            <p>ゲームが開始されていません</p>
+
+          </div>
+
+        </div>          <div>          <div>
+
+
+
+        <div class="players">            <button id="startGameBtn" onclick="startGame()" disabled>            <button id="startGameBtn" onclick="startGame()" disabled>
+
+          <h3>プレイヤー情報（詳細）</h3>
+
+          <div id="playersList">              ゲーム開始              ゲーム開始
+
+            <p>参加者がいません</p>
+
+          </div>            </button>            </button>
+
+        </div>
+
+      </div>          </div>          </div>
+
+
+
+      <div style="margin-top: 20px">
+
+        <h3>通信ログ</h3>
+
+        <div id="log" class="log"></div>          <h3>ゲーム操作</h3>          <h3>ゲーム操作</h3>
+
+        <button onclick="clearLog()">ログクリア</button>
+
+      </div>          <div>          <div>
+
+    </div>
 
             <input            <input
 
-              type="text"              type="text"
+    <!-- JavaScriptモジュールの読み込み -->
 
-              id="roomIdInput"              id="roomIdInput"
+    <script type="module" src="js/main.js"></script>              type="text"              type="text"
 
-              placeholder="部屋ID（空白で自動生成）"              placeholder="部屋ID（空白で自動生成）"
+  </body>
 
-            />            />
+</html>              id="moveInput"              id="moveInput"
 
-            <button id="enterRoomBtn" onclick="enterRoom()" disabled>            <button id="enterRoomBtn" onclick="enterRoom()" disabled>
-
-              部屋に入る              部屋に入る
-
-            </button>            </button>
-
-          </div>          </div>
-
-
-
-          <div>          <div>
-
-            <button id="startGameBtn" onclick="startGame()" disabled>            <button id="startGameBtn" onclick="startGame()" disabled>
-
-              ゲーム開始              ゲーム開始
-
-            </button>            </button>
-
-          </div>          </div>
-
-
-
-          <h3>ゲーム操作</h3>          <h3>ゲーム操作</h3>
-
-          <div>          <div>
-
-            <input            <input
-
-              type="text"              type="text"
-
-              id="moveInput"              id="moveInput"
 
               placeholder="例: 8S または 8S,8D"              placeholder="例: 8S または 8S,8D"
 
