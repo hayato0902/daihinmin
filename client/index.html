@@ -4,168 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>大富豪ゲーム</title>
-    <style>
-      body {
-        font-family: "Arial", sans-serif;
-        margin: 0;
-        padding: 20px;
-        background-color: #f0f0f0;
-      }
-      .container {
-        max-width: 1200px;
-        margin: 0 auto;
-      }
-      .status {
-        background: white;
-        padding: 15px;
-        border-radius: 8px;
-        margin-bottom: 20px;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-      }
-      .game-area {
-        display: grid;
-        grid-template-columns: 1fr 2fr 1fr;
-        gap: 20px;
-      }
-      .controls {
-        background: white;
-        padding: 15px;
-        border-radius: 8px;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-      }
-      .game-board {
-        background: white;
-        padding: 20px;
-        border-radius: 8px;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-        min-height: 400px;
-      }
-      .players {
-        background: white;
-        padding: 15px;
-        border-radius: 8px;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-      }
-      button {
-        background: #007bff;
-        color: white;
-        border: none;
-        padding: 10px 15px;
-        border-radius: 4px;
-        cursor: pointer;
-        margin: 5px;
-      }
-      button:hover {
-        background: #0056b3;
-      }
-      button:disabled {
-        background: #6c757d;
-        cursor: not-allowed;
-      }
-      #autoPlayBtn.active {
-        background: #dc3545 !important;
-      }
-      #autoPlayBtn.active:hover {
-        background: #c82333 !important;
-      }
-      input {
-        padding: 8px;
-        border: 1px solid #ddd;
-        border-radius: 4px;
-        margin: 5px;
-      }
-      .log {
-        height: 200px;
-        overflow-y: auto;
-        border: 1px solid #ddd;
-        padding: 10px;
-        background: #f8f9fa;
-        font-family: monospace;
-        font-size: 12px;
-      }
-      .connected {
-        color: green;
-      }
-      .disconnected {
-        color: red;
-      }
-      .error {
-        color: red;
-        font-weight: bold;
-      }
-      .game-message {
-        color: blue;
-      }
-      .special-effect {
-        color: purple;
-        font-weight: bold;
-      }
-      .player-finished {
-        color: orange;
-        font-weight: bold;
-      }
-      .game-finished {
-        color: red;
-        font-weight: bold;
-        font-size: 14px;
-      }
-      .final-rankings {
-        color: darkgreen;
-        font-weight: bold;
-      }
-      
-      /* ========== カードコンポーネント用スタイル ========== */
-      .relative { position: relative; }
-      .absolute { position: absolute; }
-      .inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
-      .flex { display: flex; }
-      .items-center { align-items: center; }
-      .justify-center { justify-content: center; }
-      .w-20 { width: 5rem; }
-      .h-28 { height: 7rem; }
-      .bg-white { background-color: white; }
-      .border { border-width: 1px; }
-      .border-gray-300 { border-color: #d1d5db; }
-      .rounded-lg { border-radius: 0.5rem; }
-      .shadow-md { box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
-      .shadow-lg { box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
-      .cursor-pointer { cursor: pointer; }
-      .transition-transform { transition-property: transform; }
-      .duration-200 { transition-duration: 200ms; }
-      .ease-in-out { transition-timing-function: ease-in-out; }
-      .transform { transform: translateZ(0); }
-      .-translate-y-2:hover { transform: translateY(-0.5rem); }
-      .-translate-y-4 { transform: translateY(-1rem); }
-      .ring-2 { box-shadow: 0 0 0 2px rgba(0,0,0,0.05); }
-      .ring-yellow-400 { box-shadow: 0 0 0 3px #fbbf24; }
-      .top-1 { top: 0.25rem; }
-      .left-2 { left: 0.5rem; }
-      .right-2 { right: 0.5rem; }
-      .bottom-1 { bottom: 0.25rem; }
-      .bottom-2\.5 { bottom: 0.625rem; }
-      .text-xl { font-size: 1.25rem; }
-      .text-2xl { font-size: 1.5rem; }
-      .text-5xl { font-size: 3rem; }
-      .font-bold { font-weight: bold; }
-      .text-red-500 { color: #ef4444; }
-      .text-black { color: #000; }
-      .opacity-60 { opacity: 0.6; }
-      .rotate-180 { transform: rotate(180deg); }
-      .-ml-12 { margin-left: -3rem; }
-      .first\:ml-0:first-child { margin-left: 0; }
-      .min-h-\[140px\] { min-height: 140px; }
-      .opacity-70 { opacity: 0.7; }
-      .p-4 { padding: 1rem; }
-      .gap-2 { gap: 0.5rem; }
-      .flex-wrap { flex-wrap: wrap; }
-      .min-h-\[250px\] { min-height: 250px; }
-      .rounded-3xl { border-radius: 1.5rem; }
-      .border-4 { border-width: 4px; }
-      .border-green-700 { border-color: #15803d; }
-      .bg-green-800\/50 { background-color: rgba(22, 101, 52, 0.5); }
-      .font-semibold { font-weight: 600; }
-      .w-full { width: 100%; }
-    </style>
+    <!-- CSS読み込み（番号順に読み込むことが重要） -->
+    <link rel="stylesheet" href="css/10-variables.css">
+    <link rel="stylesheet" href="css/20-base.css">
+    <link rel="stylesheet" href="css/30-layout.css">
+    <link rel="stylesheet" href="css/40-components.css">
+    <link rel="stylesheet" href="css/50-utilities.css">
   </head>
   <body>
     <div class="container">
@@ -293,7 +137,7 @@
       let ws = null;
       let playerId = null;
       let currentRoomId = null;
-      let resumeToken = localStorage.getItem("resumeToken");
+      let resumeToken = sessionStorage.getItem("resumeToken");
       let myHand = [];
       let lastMove = null;
       let lastMovePlayer = null;
@@ -730,7 +574,7 @@
           case "WELCOME":
             playerId = params.playerId;
             resumeToken = params.resumeToken;
-            localStorage.setItem("resumeToken", resumeToken);
+            sessionStorage.setItem("resumeToken", resumeToken);
             document.getElementById("playerId").textContent = playerId;
             log(`プレイヤーID取得: ${playerId} (resumeToken: ${resumeToken})`);
             break;

@@ -1,0 +1,238 @@
+/**
+ * コンポーネントスタイル
+ * カード、プレイヤー情報、ゲーム効果など、各コンポーネントのスタイル
+ */
+
+/* ========== プレイヤー情報カード ========== */
+.player-info-card {
+  transition: transform var(--transition-fast) var(--transition-timing),
+              box-shadow var(--transition-fast) var(--transition-timing);
+}
+
+.player-info-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+}
+
+/* ========== ゲーム効果バッジ ========== */
+.game-effect-badge {
+  animation: var(--animation-pulse);
+}
+
+/* ========== カードコンポーネント用スタイル ========== */
+/* これらのクラスは既にindex.htmlで使用されているため、
+   後方互換性のために残しておく必要があります */
+
+/* カード自体のスタイル */
+.card {
+  width: var(--card-width);
+  height: var(--card-height);
+  background-color: var(--bg-white);
+  border: var(--border-width) solid var(--border-color-dark);
+  border-radius: var(--border-radius-md);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: transform var(--transition-base) var(--transition-timing),
+              box-shadow var(--transition-base) var(--transition-timing);
+  position: relative;
+}
+
+.card:hover {
+  transform: translateY(-0.5rem);
+}
+
+.card.selected {
+  transform: translateY(-1rem);
+  box-shadow: var(--shadow-lg);
+  box-shadow: 0 0 0 3px var(--color-selected);
+}
+
+/* カード内のテキストカラー */
+.card-red {
+  color: var(--color-card-red);
+}
+
+.card-black {
+  color: var(--color-card-black);
+}
+
+/* ========== フィールド（場）のスタイル ========== */
+.field {
+  background-color: var(--bg-field);
+  border: var(--border-width-field) solid var(--border-color-field);
+  border-radius: var(--border-radius-xl);
+  min-height: var(--field-min-height);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-md);
+  position: relative;
+}
+
+.field-empty-message {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-semibold);
+  opacity: 0.8;
+  color: var(--bg-field-empty);
+}
+
+/* ========== 手札コンテナ ========== */
+.hand-container {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  min-height: var(--hand-min-height);
+  padding: var(--spacing-md);
+}
+
+.hand-empty-message {
+  font-size: var(--font-size-2xl);
+  opacity: 0.6;
+  color: var(--color-gray-500);
+}
+
+/* ========== プレイヤー情報コンテナ ========== */
+.players-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+}
+
+/* ========== カード重なり ========== */
+.card-overlap {
+  margin-left: -3rem;
+}
+
+.card-overlap:first-child {
+  margin-left: 0;
+}
+
+/* ========== ターン表示 ========== */
+.current-turn {
+  background: var(--color-turn-highlight) !important;
+  border: var(--border-width-extra-thick) solid var(--color-turn-border) !important;
+}
+
+/* ========== 上がったプレイヤー ========== */
+.player-finished {
+  opacity: 0.6;
+  filter: grayscale(0.5);
+}
+
+/* ========== ゲーム効果アイコン ========== */
+.effect-icon {
+  font-size: var(--font-size-2xl);
+  margin-right: var(--spacing-xs);
+}
+
+/* ========== 最終順位表示 ========== */
+.ranking-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.ranking-item {
+  padding: var(--spacing-md);
+  border-radius: var(--border-radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: var(--shadow-card);
+  max-width: 400px;
+  margin: 0 auto;
+  width: 100%;
+  transition: transform var(--transition-base);
+}
+
+.ranking-item:hover {
+  transform: translateY(-2px);
+}
+
+.ranking-gold {
+  background: linear-gradient(135deg, #ffd700, #ffed4e);
+}
+
+.ranking-silver {
+  background: linear-gradient(135deg, #c0c0c0, #e8e8e8);
+}
+
+.ranking-bronze {
+  background: linear-gradient(135deg, #cd7f32, #e8a87c);
+}
+
+.ranking-default {
+  background: var(--color-gray-100);
+}
+
+.ranking-position {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-gray-800);
+}
+
+.ranking-name {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-gray-800);
+}
+
+.ranking-medal {
+  font-size: var(--font-size-2xl);
+  margin-right: var(--spacing-sm);
+}
+
+/* ========== ゲーム効果表示コンテナ ========== */
+.game-effects-container {
+  display: flex;
+  justify-content: center;
+  gap: var(--spacing-md);
+  flex-wrap: wrap;
+  margin-bottom: var(--spacing-xl);
+}
+
+.effect-badge {
+  color: var(--color-white);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--border-radius-md);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-base);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.effect-badge-revolution {
+  background: linear-gradient(135deg, #ff0000, #ff6b6b);
+}
+
+.effect-badge-jback {
+  background: linear-gradient(135deg, #0066ff, #6bb6ff);
+}
+
+.effect-badge-sequence {
+  background: linear-gradient(135deg, #00aa00, #66ff66);
+}
+
+/* ========== レスポンシブ調整 ========== */
+@media (max-width: 768px) {
+  .card {
+    width: 4rem;
+    height: 5.6rem;
+  }
+  
+  .card-overlap {
+    margin-left: -2.5rem;
+  }
+  
+  .ranking-item {
+    max-width: 100%;
+  }
+  
+  .game-effects-container {
+    gap: var(--spacing-sm);
+  }
+}

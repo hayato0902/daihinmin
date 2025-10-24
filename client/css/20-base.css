@@ -1,0 +1,167 @@
+/**
+ * ベーススタイル
+ * body、基本要素、ボタン、入力フィールドなどの基本スタイルを定義
+ */
+
+/* ========== リセット（最小限） ========== */
+* {
+  box-sizing: border-box;
+}
+
+/* ========== Body ========== */
+body {
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-normal);
+  margin: 0;
+  padding: var(--spacing-xl);
+  background-color: var(--bg-body);
+  color: var(--color-gray-900);
+}
+
+/* ========== コンテナ ========== */
+.container {
+  max-width: var(--container-max-width);
+  margin: 0 auto;
+}
+
+/* ========== 見出し ========== */
+h1, h2, h3, h4, h5, h6 {
+  margin-top: 0;
+  margin-bottom: var(--spacing-md);
+  font-weight: var(--font-weight-bold);
+}
+
+h1 {
+  font-size: var(--font-size-4xl);
+}
+
+h2 {
+  font-size: var(--font-size-3xl);
+}
+
+h3 {
+  font-size: var(--font-size-2xl);
+}
+
+h4 {
+  font-size: var(--font-size-xl);
+}
+
+/* ========== ボタン ========== */
+button {
+  background: var(--color-primary);
+  color: var(--color-white);
+  border: none;
+  padding: 10px 15px;
+  border-radius: var(--border-radius-sm);
+  cursor: pointer;
+  margin: 5px;
+  font-size: var(--font-size-base);
+  font-family: var(--font-family);
+  transition: background var(--transition-base) var(--transition-timing);
+  font-weight: var(--font-weight-medium);
+}
+
+button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+button:disabled {
+  background: var(--color-primary-disabled);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.25);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* 自動プレイボタンの特別スタイル */
+#autoPlayBtn.active {
+  background: var(--color-danger) !important;
+}
+
+#autoPlayBtn.active:hover {
+  background: var(--color-danger-hover) !important;
+}
+
+/* ========== 入力フィールド ========== */
+input[type="text"] {
+  padding: 8px;
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--border-radius-sm);
+  margin: 5px;
+  font-size: var(--font-size-base);
+  font-family: var(--font-family);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+input[type="text"]:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
+}
+
+input[type="text"]:disabled {
+  background-color: var(--color-gray-50);
+  cursor: not-allowed;
+}
+
+/* ========== リンク ========== */
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+  transition: color var(--transition-base);
+}
+
+a:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+
+/* ========== ログメッセージ用クラス ========== */
+.connected {
+  color: var(--color-success);
+  font-weight: var(--font-weight-bold);
+}
+
+.disconnected {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
+}
+
+.error {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
+}
+
+.game-message {
+  color: var(--color-primary);
+}
+
+.special-effect {
+  color: #6f42c1;
+  font-weight: var(--font-weight-bold);
+}
+
+.player-finished {
+  color: #fd7e14;
+  font-weight: var(--font-weight-bold);
+}
+
+.game-finished {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-sm);
+}
+
+.final-rankings {
+  color: #198754;
+  font-weight: var(--font-weight-bold);
+}

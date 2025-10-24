@@ -1,0 +1,164 @@
+/**
+ * レイアウトスタイル
+ * ページ全体のレイアウト構造を定義
+ */
+
+/* ========== ステータスバー ========== */
+.status {
+  background: var(--bg-white);
+  padding: 15px;
+  border-radius: var(--border-radius);
+  margin-bottom: var(--spacing-xl);
+  box-shadow: var(--shadow-sm);
+}
+
+.status strong {
+  margin-right: var(--spacing-sm);
+}
+
+/* ========== ゲームエリア（3カラムレイアウト） ========== */
+.game-area {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: var(--spacing-xl);
+}
+
+/* レスポンシブ対応 */
+@media (max-width: 1024px) {
+  .game-area {
+    grid-template-columns: 1fr 2fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .game-area {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ========== サイドパネル（コントロール＆プレイヤー） ========== */
+.controls,
+.players {
+  background: var(--bg-white);
+  padding: 15px;
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.controls h3,
+.players h3 {
+  margin-top: 0;
+  margin-bottom: var(--spacing-md);
+  color: var(--color-gray-800);
+  border-bottom: var(--border-width-thick) solid var(--color-gray-200);
+  padding-bottom: var(--spacing-sm);
+}
+
+.controls > div,
+.players > div {
+  margin-bottom: var(--spacing-md);
+}
+
+.controls > div:last-child,
+.players > div:last-child {
+  margin-bottom: 0;
+}
+
+/* ========== ゲーム盤面 ========== */
+.game-board {
+  background: var(--bg-white);
+  padding: var(--spacing-xl);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow-sm);
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+}
+
+.game-board h3 {
+  margin-top: 0;
+  margin-bottom: var(--spacing-lg);
+  color: var(--color-gray-800);
+  border-bottom: var(--border-width-thick) solid var(--color-gray-200);
+  padding-bottom: var(--spacing-sm);
+}
+
+/* ========== ログエリア ========== */
+.log {
+  height: var(--log-height);
+  overflow-y: auto;
+  border: var(--border-width) solid var(--border-color);
+  padding: 10px;
+  background: var(--bg-log);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  border-radius: var(--border-radius-sm);
+  line-height: var(--line-height-relaxed);
+}
+
+.log > div {
+  margin-bottom: var(--spacing-xs);
+}
+
+/* ログのスクロールバーのスタイリング */
+.log::-webkit-scrollbar {
+  width: 8px;
+}
+
+.log::-webkit-scrollbar-track {
+  background: var(--color-gray-100);
+  border-radius: var(--border-radius-sm);
+}
+
+.log::-webkit-scrollbar-thumb {
+  background: var(--color-gray-400);
+  border-radius: var(--border-radius-sm);
+}
+
+.log::-webkit-scrollbar-thumb:hover {
+  background: var(--color-gray-500);
+}
+
+/* ========== ゲーム盤面内のコンテナ ========== */
+#playersContainer {
+  margin-bottom: var(--spacing-xl);
+}
+
+#fieldContainer {
+  margin-bottom: var(--spacing-xl);
+}
+
+#gameEffectsContainer {
+  margin-bottom: var(--spacing-xl);
+  text-align: center;
+}
+
+#handContainer {
+  margin-bottom: var(--spacing-xl);
+}
+
+#gameState {
+  display: none; /* 旧形式の表示は非表示 */
+}
+
+/* ========== プレイヤー情報リスト（詳細） ========== */
+#playersList {
+  font-size: var(--font-size-sm);
+}
+
+#playersList > div {
+  padding: var(--spacing-sm);
+  margin-bottom: var(--spacing-sm);
+  background: var(--color-gray-50);
+  border-radius: var(--border-radius-sm);
+  border-left: 3px solid var(--color-primary);
+}
+
+/* ========== ユーティリティマージン ========== */
+.mt-20 {
+  margin-top: var(--spacing-xl);
+}
+
+.mb-20 {
+  margin-bottom: var(--spacing-xl);
+}
