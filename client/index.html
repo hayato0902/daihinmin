@@ -210,6 +210,17 @@
               ゲーム開始
             </button>
           </div>
+          
+          <div>
+            <input
+              type="value"
+              id="playerCount"
+              placeholder="プレイ人数"
+            />
+            <button id="createRoomBtn" onclick="createRoom()" disabled>
+              部屋を作成β
+            </button>
+          </div>
 
           <h3>ゲーム操作</h3>
           <div>
@@ -672,6 +683,7 @@
         document.getElementById("connectBtn").disabled = connected;
         document.getElementById("disconnectBtn").disabled = !connected;
         document.getElementById("enterRoomBtn").disabled = !connected;
+        document.getElementById("createRoomBtn").disabled = !connected;
       }
 
       function connect() {
@@ -1167,7 +1179,9 @@
 
       function createRoom() {
         if (ws && ws.readyState === WebSocket.OPEN) {
-          const msg = "type=CREATE_ROOM seats=4 ruleset=MVP";
+          const playerCount = document.getElementById("playerCount").value;
+          const roomId = document.getElementById("roomIdInput").value.trim();
+          const msg = `type=CREATE_ROOM roomId=${roomId} seats=${playerCount} ruleset=MVP`;
           ws.send(msg);
           log(`送信: ${msg}`);
         }
