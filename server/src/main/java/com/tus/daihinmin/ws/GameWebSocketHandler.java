@@ -370,6 +370,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
      */
     private void startGame(RoomManager.GameRoom room) throws IOException {
         String roomId = room.getRoomId();
+        int seats = room.getMaxSeats();
         
         // 部屋の状態をPLAYINGに変更
         room.setState(RoomManager.GameState.PLAYING);
@@ -381,7 +382,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 .collect(java.util.stream.Collectors.toList());
         
         // ゲーム状態を初期化
-        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, playerIds);
+        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, seats, playerIds);
         gameStates.put(roomId, gameContext);
         
         // 全プレイヤーに手札を配布
