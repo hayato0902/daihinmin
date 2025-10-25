@@ -39,12 +39,12 @@ public class RoomManager {
     /**
      * 部屋に参加
      */
-    public boolean joinRoom(String roomId, String playerId, String playerName) {
+    public boolean joinRoom(String roomId, String playerId, String playerName, PlayerType type) {
         GameRoom room = rooms.get(roomId);
         if (room == null || room.isFull()) {
             return false;
         }
-        return room.addPlayer(playerId, playerName);
+        return room.addPlayer(playerId, playerName, type);
     }
     
     /**
@@ -108,14 +108,14 @@ public class RoomManager {
             this.ruleset = ruleset;
         }
         
-        public boolean addPlayer(String playerId, String playerName) {
+        public boolean addPlayer(String playerId, String playerName, PlayerType type) {
             // 既にプレイヤーが参加している場合はfalseを返す
             if (hasPlayer(playerId) || players.size() >= maxSeats) {
                 return false;
             }
             
             int seat = players.size() + 1;
-            players.put(seat, new Player(playerId, playerName, seat, PlayerState.WAITING));
+            players.put(seat, new Player(playerId, playerName, seat, PlayerState.WAITING, type));
             return true;
         }
         
@@ -123,6 +123,8 @@ public class RoomManager {
             return players.values().stream()
                     .anyMatch(player -> player.getPlayerId().equals(playerId));
         }
+        
+        public
         
         public boolean removePlayer(String playerId) {
             return players.entrySet().removeIf(entry -> 
@@ -179,19 +181,22 @@ public class RoomManager {
         private final String playerId;
         private final String playerName;
         private final int seat;
-        private final PlayerState condition;
+        private final PlayerState state;
+        private final PlayerType type;
         
-        public Player(String playerId, String playerName, int seat, PlayerState condition) {
+        public Player(String playerId, String playerName, int seat, PlayerState state, PlayerType type) {
             this.playerId = playerId;
             this.playerName = playerName;
             this.seat = seat;
-            this.condition = condition;
+            this.state = state;
+            this.type = type;
         }
         
         public String getPlayerId() { return playerId; }
         public String getPlayerName() { return playerName; }
         public int getSeat() { return seat; }
-        public PlayerState getCondition() { return condition; }
+        public PlayerState getState() { return state; }
+        public PlayerType getType() { return type;}
     }
     
     /**
@@ -212,4 +217,12 @@ public class RoomManager {
       WIN,
       LOSE
     }
+    
+    /**
+     * プレイヤー種族
+     */
+     public enum PlayerType {
+       HOST,
+       GUEST
+     }
 }
