@@ -365,7 +365,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         //             requestedCount, totalPlayers));
         // }
         
-        if (room.play
+        if (room.isHost(playerId)) {
+          startGame(room);
+        } else {
+          sendError(session, "PLAYER_NOT_HOST", "Player is not the room host");
+        }
     }
     
     /**
