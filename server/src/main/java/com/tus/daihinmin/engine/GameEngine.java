@@ -57,6 +57,7 @@ public class GameEngine {
           List<Card> hand = hands.get(playerId);
           
           hand.add(deck.get(dealedCards));
+          dealedCards++;
           
           // 手札をソート（強い順）
           Collections.sort(hand, (a, b) -> 
