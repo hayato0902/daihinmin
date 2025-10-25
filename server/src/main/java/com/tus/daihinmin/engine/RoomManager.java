@@ -124,7 +124,12 @@ public class RoomManager {
                     .anyMatch(player -> player.getPlayerId().equals(playerId));
         }
         
-        public
+        public boolean isHost(String playerId) {
+            // Check if the player exists in the room
+            return players.values().stream()
+                    .anyMatch(player -> player.getPlayerId().equals(playerId) && player.getType() == PlayerType.HOST);
+        }
+
         
         public boolean removePlayer(String playerId) {
             return players.entrySet().removeIf(entry -> 
