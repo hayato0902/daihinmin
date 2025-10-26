@@ -53,8 +53,8 @@ public class GameEngine {
         }
         
         for (int i = 0; dealedCards < 52; i++) {
-          String playerId = playerIds.get(i);
-          List<Card> hand = new ArrayList<>();
+          String playerId = playerIds.get(i % seats);
+          List<Card> hand = hands.get(playerId);
           
           hand.add(deck.get(dealedCards));
           dealedCards++;
@@ -63,7 +63,6 @@ public class GameEngine {
           Collections.sort(hand, (a, b) -> 
               Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
           
-          hands.put(playerId, hand);
         }
         
         context.setPlayerHands(hands);

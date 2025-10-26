@@ -17,6 +17,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import com.tus.daihinmin.engine.AutoPlayAgent;
 import com.tus.daihinmin.engine.GameEngine;
 import com.tus.daihinmin.engine.RoomManager;
+import com.tus.daihinmin.engine.RoomManager.PlayerType;
 
 /**
  * WebSocketメッセージハンドラ
@@ -247,7 +248,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         
         sendMessage(session, "function called1");
         
-        boolean joined = roomManager.joinRoom(roomId, playerId, playerName);
+        boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.HOST);
         sendMessage(session, "function called2");
         if (joined) {
             sendMessage(session, String.format("type=ROOM_CREATED roomId=%s", roomId));
@@ -287,7 +288,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // RoomManagerで参加処理  
         String playerName = "Player";
         
-        boolean joined = roomManager.joinRoom(roomId, playerId, playerName);
+        boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);
         if (joined) {
             RoomManager.GameRoom room = roomManager.getRoom(roomId);
             if (room != null) {
@@ -345,23 +346,29 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         
-        // プレイヤーの開始リクエストを追加
-        room.addStartRequest(playerId);
+        // // プレイヤーの開始リクエストを追加
+        // room.addStartRequest(playerId);
         
-        // 全員が開始をリクエストしたかチェック
-        if (room.allPlayersRequestedStart()) {
-            // ゲーム開始
-            startGame(room);
+        // // 全員が開始をリクエストしたかチェック
+        // if (room.allPlayersRequestedStart()) {
+        //     // ゲーム開始
+        //     startGame(room);
+        // } else {
+        //     // 他のプレイヤーに開始リクエストを通知
+        //     int requestedCount = room.getStartRequests().size();
+        //     int totalPlayers = room.getPlayers().size();
+            
+        //     broadcastToRoom(roomId, String.format("type=START_REQUESTED playerId=%s count=%d total=%d", 
+        //             playerId, requestedCount, totalPlayers), null);
+            
+        //     sendMessage(session, String.format("type=START_ACKNOWLEDGED count=%d total=%d", 
+        //             requestedCount, totalPlayers));
+        // }
+        
+        if (room.isHost(playerId)) {
+          startGame(room);
         } else {
-            // 他のプレイヤーに開始リクエストを通知
-            int requestedCount = room.getStartRequests().size();
-            int totalPlayers = room.getPlayers().size();
-            
-            broadcastToRoom(roomId, String.format("type=START_REQUESTED playerId=%s count=%d total=%d", 
-                    playerId, requestedCount, totalPlayers), null);
-            
-            sendMessage(session, String.format("type=START_ACKNOWLEDGED count=%d total=%d", 
-                    requestedCount, totalPlayers));
+          sendError(session, "PLAYER_NOT_HOST", "Player is not the room host");
         }
     }
     
@@ -672,7 +679,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             }
             
             // 部屋が存在する場合は参加処理
-            boolean joined = roomManager.joinRoom(roomId, playerId, playerName);
+            boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);
             if (joined) {
                 RoomManager.GameRoom room = roomManager.getRoom(roomId);
                 if (room != null) {
@@ -709,7 +716,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, ruleset);
             
             // 作成者を自動的に参加させる
-            boolean joined = roomManager.joinRoom(roomId, playerId, playerName);
+            boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);
             if (joined) {
                 sendMessage(session, String.format("type=ROOM_CREATED roomId=%s", roomId));
                 sendMessage(session, String.format("type=JOINED roomId=%s playerId=%s seat=1 playerName=%s", roomId, playerId, playerName));
