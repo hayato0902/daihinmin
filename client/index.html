@@ -1210,6 +1210,18 @@
         }
       }
 
+      function joinRoom() {
+        const roomId = document.getElementById("joinRoomId").value;
+        const playerName =
+          document.getElementById("playerName").value || "Player";
+
+        if (ws && ws.readyState === WebSocket.OPEN && roomId) {
+          const msg = `type=JOIN roomId=${roomId} name=${playerName}`;
+          ws.send(msg);
+          log(`送信: ${msg}`);
+        }
+      }
+
       function startGame() {
         if (ws && ws.readyState === WebSocket.OPEN && currentRoomId) {
           const msg = `type=START roomId=${currentRoomId}`;
