@@ -163,7 +163,23 @@ public class Move {
     public Type getType() { return type; }
     public List<Card> getCards() { return new ArrayList<>(cards); }
     public boolean isRevolution() { return isRevolution; }
-    
+    // ===== [7渡し] ここから追記（Move.java） =====
+
+    /** この手に 7 が含まれるか */
+    public boolean hasSeven() {
+        return cards.stream().anyMatch(c -> c.getRank() == Card.Rank.SEVEN);
+    }
+
+    /** この手に含まれる 7 の枚数 */
+    public int countSevens() {
+        return (int) cards.stream()
+                .filter(c -> c.getRank() == Card.Rank.SEVEN)
+                .count();
+    }
+
+// ===== [7渡し] ここまで追記（Move.java） =====
+
+
     @Override
     public String toString() {
         String cardStr = cards.stream()

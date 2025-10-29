@@ -172,6 +172,54 @@ public class GameEngine {
             if (hasEight) {
                 eightCutTriggered = true;
             }
+            // ===== [7渡し] ここから追記（GameEngine.java / applyMove 内） =====
+
+            // --- 7渡し（7が含まれていれば強制発動） ---
+            boolean sevenPassTriggered = false;
+            int sevenPassCount = 0;
+
+            int sevens = move.countSevens(); // ← Move に追加したユーティリティ
+            if (sevens > 0) {
+                // 次の有効プレイヤーを特定
+                String targetPlayerId = findNextActivePlayer(context);
+
+                // 現在プレイヤーの残り手札（※すでに今回出したカードは remove 済み）
+                List<Card> curHand = context.getPlayerHands().get(playerId);
+
+                if (targetPlayerId != null && curHand != null && !curHand.isEmpty()) {
+                    // 渡せる枚数を決定（手札が足りなければ足りる分だけ）
+                    int give = Math.min(sevens, curHand.size());
+                    if (give > 0) {
+                        // 弱いカードから give 枚選ぶ（Rank.getValue() 昇順）
+                        List<Card> sorted = new ArrayList<>(curHand);
+                        Collections.sort(sorted, (a, b) ->
+                                Integer.compare(a.getRank().getValue(), b.getRank().getValue()));
+                        List<Card> toTransfer = new ArrayList<>(sorted.subList(0, give));
+
+                        // 手札から除去 → 相手手札へ追加
+                        curHand.removeAll(toTransfer);
+                        List<Card> tgtHand = context.getPlayerHands().get(targetPlayerId);
+                        if (tgtHand == null) {
+                            tgtHand = new ArrayList<>();
+                            context.getPlayerHands().put(targetPlayerId, tgtHand);
+                        }
+                        tgtHand.addAll(toTransfer);
+
+                        // 相手手札は強い順ソートに揃えておく（初期配布時の並びに合わせる）
+                        Collections.sort(tgtHand, (a, b) ->
+                                Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
+
+                        sevenPassTriggered = true;
+                        sevenPassCount = give;
+
+                        logger.info("7渡し: {} -> {} に {} 枚転送。cards={}",
+                                playerId, targetPlayerId, give, toTransfer);
+                    }
+                }
+            }
+
+// ===== [7渡し] ここまで追記（GameEngine.java / applyMove 内） =====
+
             
             // 手札が0枚になったかチェック
             boolean playerFinished = false;
@@ -205,7 +253,7 @@ public class GameEngine {
                         message = String.format("Player finished! Rank: %d. 8-cut activated.", playerRank);
                     }
                 }
-                return new GameResult(true, message, jBackTriggered, true, revolutionTriggered, playerFinished, gameFinished, playerRank);
+                return new GameResult(true, message, jBackTriggered, true, revolutionTriggered, playerFinished, gameFinished, playerRank, sevenPassTriggered, sevenPassCount);
             } else {
                 // 次のプレイヤーに手番を移す
                 advanceTurn(context);
@@ -219,8 +267,12 @@ public class GameEngine {
                     message = String.format("Player finished! Rank: %d", playerRank);
                 }
             }
+            if (sevenPassTriggered) {
+                message = (message == null || message.isEmpty() ? "" : (message + " | "))
+            + String.format("7-pass: %d card(s) transferred.", sevenPassCount);
+}
             
-            return new GameResult(true, message, jBackTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank);
+            return new GameResult(true, message, jBackTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, sevenPassTriggered, sevenPassCount );
         } catch (Exception e) {
             return new GameResult(false, "Failed to apply move: " + e.getMessage());
         }
@@ -253,7 +305,7 @@ public class GameEngine {
                 }
             }
             context.setGameFinished(true);
-            return new GameResult(true, "Game finished! All players have finished.", false, false, false, false, true, null);
+            return new GameResult(true, "Game finished! All players have finished.", false, false, false, false, true, null, false, 0);
         }
         
         if (context.getConsecutivePasses() >= activePlayers) {
@@ -416,6 +468,27 @@ public class GameEngine {
             return playerRankings.size() + 1;
         }
     }
+    // ===== [7渡し] ここから追記（GameEngine.java / ユーティリティ） =====
+/** 現在手番から見て次の「有効な」プレイヤー（未上がり & 手札が残っている）を返す。見つからなければ null */
+private String findNextActivePlayer(GameContext context) {
+    List<String> order = context.getPlayerOrder();
+    String cur = context.getCurrentPlayerId();
+    int idx = order.indexOf(cur);
+    if (idx < 0) return null;
+
+    for (int i = 1; i <= order.size(); i++) {
+        String cand = order.get((idx + i) % order.size());
+        if (!context.getFinishedPlayers().contains(cand)) {
+            List<Card> hand = context.getPlayerHands().get(cand);
+            if (hand != null && !hand.isEmpty()) {
+                return cand;
+            }
+        }
+    }
+    return null;
+}
+// ===== [7渡し] ここまで追記（GameEngine.java / ユーティリティ） =====
+
     
     /**
      * ゲーム処理結果
@@ -429,14 +502,17 @@ public class GameEngine {
         private final boolean playerFinished;
         private final boolean gameFinished;
         private final Integer playerRank;
+        private final boolean sevenPassTriggered;
+        private final int sevenPassCount;
         
         public GameResult(boolean success, String message) {
-            this(success, message, false, false, false, false, false, null);
+            this(success, message, false, false, false, false, false, null, false, 0);
         }
         
         public GameResult(boolean success, String message, boolean jBackTriggered, 
                          boolean eightCutTriggered, boolean revolutionTriggered,
-                         boolean playerFinished, boolean gameFinished, Integer playerRank) {
+                         boolean playerFinished, boolean gameFinished, Integer playerRank,
+                         boolean sevenPassTriggered, int sevenPassCount) {
             this.success = success;
             this.message = message;
             this.jBackTriggered = jBackTriggered;
@@ -445,6 +521,8 @@ public class GameEngine {
             this.playerFinished = playerFinished;
             this.gameFinished = gameFinished;
             this.playerRank = playerRank;
+            this.sevenPassTriggered = sevenPassTriggered;
+            this.sevenPassCount = sevenPassCount;
         }
         
         public boolean isSuccess() { return success; }
@@ -455,5 +533,7 @@ public class GameEngine {
         public boolean isPlayerFinished() { return playerFinished; }
         public boolean isGameFinished() { return gameFinished; }
         public Integer getPlayerRank() { return playerRank; }
+        public boolean isSevenPassTriggered() { return sevenPassTriggered; }
+        public int getSevenPassCount() { return sevenPassCount; }
     }
 }
