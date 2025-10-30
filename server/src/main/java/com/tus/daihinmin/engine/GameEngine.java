@@ -175,12 +175,12 @@ public class GameEngine {
                 eightCutTriggered = true;
             }
 
-            // スキップ効果チェック（例：5を出したら1人スキップ）
+            // スキップ効果チェック（5を出したら枚数分スキップ）
             boolean skipTriggered = false;
             int skipCount = 0;
             if (move.getCards().stream().anyMatch(card -> card.getRank() == Card.Rank.FIVE)) {
                 skipTriggered = true;
-                skipCount = 1; // ここでスキップ人数を設定（例：2人）
+                skipCount = move.getCards().size(); // 5の枚数分スキップ
                 context.setSkipCount(skipCount);
                 logger.info("スキップ効果発動！{} 人スキップされます。", skipCount);
             }
@@ -325,8 +325,13 @@ public class GameEngine {
         int currentIndex = playerOrder.indexOf(currentPlayer);
         int skipCount = context.getSkipCount();
         int skipsRemaining = skipCount;
+        
+        // スキップ枚数分+次のプレイヤー確定まで、十分な回数ループする
+        // 無限ループを避けるため、最大回数を設定（プレイヤー数 * (スキップ数 + 2)）
+        int maxIterations = playerOrder.size() * (skipCount + 2);
+        
         // 次の有効なプレイヤーを探す（まだ上がっていないプレイヤー、かつ手札が残っているプレイヤー）
-        for (int i = 1; i <= playerOrder.size(); i++) {
+        for (int i = 1; i <= maxIterations; i++) {
             int nextIndex = (currentIndex + i) % playerOrder.size();
             String nextPlayer = playerOrder.get(nextIndex);
             
@@ -335,14 +340,14 @@ public class GameEngine {
                 List<Card> nextPlayerHand = context.getPlayerHands().get(nextPlayer);
                 if (nextPlayerHand != null && !nextPlayerHand.isEmpty()) {
                     if(skipsRemaining > 0 ) {
-                        context.setPlayerLastAction(nextPlayer,"Pass"); //スキップされたプレイヤーの行動をパスに設定
-                        context.incrementPassCount();
-                        logger.info("プレイヤー {}は自動パスされました ", nextPlayer);
+                        context.setPlayerLastAction(nextPlayer,"Skip"); //スキップされたプレイヤーの行動をSkipに設定
+                        logger.info("プレイヤー {}はスキップされました（残りスキップ: {}）", nextPlayer, skipsRemaining);
                         skipsRemaining--;
                         continue;
                     }else {
                         context.setCurrentPlayerId(nextPlayer);
                         context.setSkipCount(0);
+                        logger.info("スキップ完了。次のプレイヤー: {}", nextPlayer);
                         break;
                     }                    
                 }

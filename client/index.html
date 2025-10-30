@@ -1071,6 +1071,11 @@
                 console.log("革命状態を更新:", revActive);
                 log(`革命が${revStatus}されました！`, "special-effect");
                 break;
+              case "SKIP":
+                const skipCount = params.count || 1;
+                console.log("スキップ効果が発動:", skipCount, "人スキップ");
+                log(`スキップ効果が発動！${skipCount}人の手番がスキップされます`, "special-effect");
+                break;
             }
             // 効果の変更後にゲーム状態を更新
             console.log("ゲーム状態を更新中:", gameStatus);
@@ -1392,9 +1397,12 @@
 
         let html = "<h4>参加プレイヤー</h4>";
         Object.entries(roomPlayers).forEach(([id, player]) => {
-          const action = playerActions[id]
+          let action = playerActions[id]
             ? playerActions[id].action
             : "待機中";
+          // アクションを日本語化
+          if (action === "Pass" || action === "PASS") action = "パス";
+          if (action === "Skip") action = "スキップ";
           html += `<div>座席${player.seat}: ${player.name}<br>　最新行動: ${action}</div>`;
         });
 

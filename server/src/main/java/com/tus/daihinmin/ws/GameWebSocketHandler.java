@@ -504,6 +504,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 logger.info("革命効果が発動: {}", gameContext.isRevolutionActive());
                 broadcastToRoom(roomId, String.format("type=SPECIAL_EFFECT effect=REVOLUTION active=%s", gameContext.isRevolutionActive()), null);
             }
+            if (result.isSkipTriggered()) {
+                int skipCount = gameContext.getSkipCount();
+                logger.info("スキップ効果が発動: {} 人スキップ", skipCount);
+                broadcastToRoom(roomId, String.format("type=SPECIAL_EFFECT effect=SKIP count=%d", skipCount), null);
+            }
             
             // プレイヤーが上がったときの順位通知
             if (result.isPlayerFinished()) {
@@ -808,6 +813,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 if (result.isRevolutionTriggered()) {
                     logger.info("革命効果が発動: {}", gameContext.isRevolutionActive());
                     broadcastToRoom(roomId, String.format("type=SPECIAL_EFFECT effect=REVOLUTION active=%s", gameContext.isRevolutionActive()), null);
+                }
+                if (result.isSkipTriggered()) {
+                    int skipCount = gameContext.getSkipCount();
+                    logger.info("スキップ効果が発動: {} 人スキップ", skipCount);
+                    broadcastToRoom(roomId, String.format("type=SPECIAL_EFFECT effect=SKIP count=%d", skipCount), null);
                 }
                 
                 // プレイヤーが上がったときの順位通知
