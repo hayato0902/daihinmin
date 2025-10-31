@@ -23,7 +23,7 @@ public class GameEngine {
      * ゲームを初期化（手札分配など）
      */
     public GameContext initializeGame(String roomId, int seats, List<String> playerIds) {
-        logger.info("===== GameEngine スキップ機能版が読み込まれました =====");
+        logger.info("===== GameEngine スキップ機能版loggerが読み込まれました =====");
 
         GameContext context = new GameContext(roomId);
         
@@ -178,12 +178,19 @@ public class GameEngine {
             // スキップ効果チェック（例：5を出したら1人スキップ）
             boolean skipTriggered = false;
             int skipCount = 0;
-            if (move.getCards().stream().anyMatch(card -> card.getRank() == Card.Rank.FIVE)) {
+
+            // 5の枚数をカウント
+            long fiveCount = move.getCards().stream()
+                .filter(card -> card.getRank() == Card.Rank.FIVE)
+                .count();
+                 skipCount += fiveCount; // 5の枚数分スキップカウントを増やす
+
+            if (fiveCount > 0) {
                 skipTriggered = true;
-                skipCount = 1; // ここでスキップ人数を設定（例：2人）
+                skipCount = Math.min(skipCount, context.getActivePlayers()-1);
                 context.setSkipCount(skipCount);
                 logger.info("スキップ効果発動！{} 人スキップされます。", skipCount);
-            }
+            }   
 
             
             
@@ -219,7 +226,7 @@ public class GameEngine {
                         message = String.format("Player finished! Rank: %d. 8-cut activated.", playerRank);
                     }
                 }
-                return new GameResult(true, message, jBackTriggered, true, revolutionTriggered, playerFinished, gameFinished, playerRank,skipTriggered/*,skipCount*/);
+                return new GameResult(true, message, jBackTriggered, true, revolutionTriggered, playerFinished, gameFinished, playerRank,skipTriggered, skipCount);
             } else {
                 // 次のプレイヤーに手番を移す
                 advanceTurn(context);
@@ -233,8 +240,13 @@ public class GameEngine {
                     message = String.format("Player finished! Rank: %d", playerRank);
                 }
             }
+            // スキップ効果があればメッセージに追加
+            if (skipTriggered) {
+                message += String.format(" Skip effect activated! %d player(s) will be skipped.", skipCount);
+            }
+
             
-            return new GameResult(true, message, jBackTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered/*,skipCount*/);
+            return new GameResult(true, message, jBackTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount);
         } catch (Exception e) {
             return new GameResult(false, "Failed to apply move: " + e.getMessage());
         }
@@ -267,7 +279,7 @@ public class GameEngine {
                 }
             }
             context.setGameFinished(true);
-            return new GameResult(true, "Game finished! All players have finished.", false, false, false, false, true, null, false);
+            return new GameResult(true, "Game finished! All players have finished.", false, false, false, false, true, null, false,0);
         }
         
         if (context.getConsecutivePasses() >= activePlayers) {
@@ -320,36 +332,40 @@ public class GameEngine {
      * 次のプレイヤーに手番を移す
      */
     private void advanceTurn(GameContext context) {
-        List<String> playerOrder = context.getPlayerOrder();
-        String currentPlayer = context.getCurrentPlayerId();
-        int currentIndex = playerOrder.indexOf(currentPlayer);
-        int skipCount = context.getSkipCount();
-        int skipsRemaining = skipCount;
-        // 次の有効なプレイヤーを探す（まだ上がっていないプレイヤー、かつ手札が残っているプレイヤー）
-        for (int i = 1; i <= playerOrder.size(); i++) {
-            int nextIndex = (currentIndex + i) % playerOrder.size();
-            String nextPlayer = playerOrder.get(nextIndex);
-            
-            // 終了していないプレイヤーかつ手札が残っているプレイヤー
-            if (!context.getFinishedPlayers().contains(nextPlayer)) {
-                List<Card> nextPlayerHand = context.getPlayerHands().get(nextPlayer);
-                if (nextPlayerHand != null && !nextPlayerHand.isEmpty()) {
-                    if(skipsRemaining > 0 ) {
-                        context.setPlayerLastAction(nextPlayer,"Pass"); //スキップされたプレイヤーの行動をパスに設定
-                        context.incrementPassCount();
-                        logger.info("プレイヤー {}は自動パスされました ", nextPlayer);
-                        skipsRemaining--;
-                        continue;
-                    }else {
-                        context.setCurrentPlayerId(nextPlayer);
-                        context.setSkipCount(0);
-                        break;
-                    }                    
-                }
+    List<String> playerOrder = context.getPlayerOrder();
+    String currentPlayer = context.getCurrentPlayerId();
+    int currentIndex = playerOrder.indexOf(currentPlayer);
+
+    int skipCount = context.getSkipCount(); // contextに残っているスキップ数
+    int playersChecked = 0;
+
+    while (playersChecked < playerOrder.size()) {
+        currentIndex = (currentIndex + 1) % playerOrder.size();
+        String nextPlayer = playerOrder.get(currentIndex);
+
+        // 上がっていない＆手札が残っている
+        if (!context.getFinishedPlayers().contains(nextPlayer)
+            && !context.getPlayerHands().get(nextPlayer).isEmpty()) {
+
+            if (skipCount > 0) {
+                // スキップ処理
+                context.setPlayerLastAction(nextPlayer, "Pass");
+                context.incrementPassCount();
+                logger.info("プレイヤー {} は自動パスされました", nextPlayer);
+                skipCount--; // 残りスキップを減らす
+                context.setSkipCount(skipCount); // contextに保持
+            } else {
+                // スキップが残っていなければこのプレイヤーにターン
+                context.setCurrentPlayerId(nextPlayer);
+                context.setSkipCount(0); // スキップ使い切った
+                break;
             }
         }
+
+        playersChecked++;
     }
-    
+}
+
     /**
      * ゲームコンテキスト（ゲーム状態を保持）
      */
@@ -456,6 +472,7 @@ public class GameEngine {
         private final boolean jBackTriggered;
         private final boolean eightCutTriggered;
         private final boolean skipTriggered;
+        private final int skipCount;
         //private final int skippedPlayers;
         private final boolean revolutionTriggered;
         private final boolean playerFinished;
@@ -463,13 +480,13 @@ public class GameEngine {
         private final Integer playerRank;
         
         public GameResult(boolean success, String message) {
-            this(success, message, false, false, false, false, false, null, false);
+            this(success, message, false, false, false, false, false, null, false,0);
         }
         
         public GameResult(boolean success, String message, boolean jBackTriggered, 
                          boolean eightCutTriggered, boolean revolutionTriggered,
                          boolean playerFinished, boolean gameFinished, Integer playerRank, 
-                         boolean skipTriggered/* ,int skippedPlayers*/) {
+                         boolean skipTriggered ,int skipCount) {
             this.success = success;
             this.message = message;
             this.jBackTriggered = jBackTriggered;
@@ -479,7 +496,7 @@ public class GameEngine {
             this.gameFinished = gameFinished;
             this.playerRank = playerRank;
             this.skipTriggered = skipTriggered;
-           // this.skippedPlayers = skippedPlayers;
+            this.skipCount = skipCount;
         }
         
         public boolean isSuccess() { return success; }
@@ -487,7 +504,7 @@ public class GameEngine {
         public boolean isJBackTriggered() { return jBackTriggered; }
         public boolean isEightCutTriggered() { return eightCutTriggered; }
         public boolean isSkipTriggered() { return skipTriggered; }
-       // public int getSkippedPlayers() { return skippedPlayers; }
+        public int getSkipCount() { return skipCount;}
         public boolean isRevolutionTriggered() { return revolutionTriggered; }
         public boolean isPlayerFinished() { return playerFinished; }
         public boolean isGameFinished() { return gameFinished; }

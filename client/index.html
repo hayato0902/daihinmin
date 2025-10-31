@@ -1049,7 +1049,7 @@
               "active:",
               params.active,
             );
-            const effect = params.effect;
+            const effect = params.effect.trim().toUpperCase();
             switch (effect) {
               case "JBACK":
                 const jbackActive = params.active === "true";
@@ -1063,6 +1063,12 @@
                 break;
               case "EIGHT_CUT":
                 log("8切りが発動しました！", "special-effect");
+                break;
+              case "FIVE_SKIP":
+                console.log("FIVE_SKIP params:", params); // ← ここで確認
+                const skipCount = parseInt(params.count, 10);
+                console.log("5スキップ効果を受信:", skipCount);
+                log(`5スキップ効果が発動！${skipCount}人スキップされます。`, "special-effect");
                 break;
               case "REVOLUTION":
                 const revActive = params.active === "true";

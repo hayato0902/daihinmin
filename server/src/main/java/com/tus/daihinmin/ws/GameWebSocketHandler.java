@@ -500,6 +500,10 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 logger.info("8切り効果が発動");
                 broadcastToRoom(roomId, "type=SPECIAL_EFFECT effect=EIGHT_CUT", null);
             }
+            if (result.isSkipTriggered()) {
+                logger.info("スキップ効果が発動: {} 人スキップ", result.getSkipCount());
+                broadcastToRoom(roomId, String.format("type=SPECIAL_EFFECT effect=FIVE_SKIP count=%d", result.getSkipCount()), null);
+            }
             if (result.isRevolutionTriggered()) {
                 logger.info("革命効果が発動: {}", gameContext.isRevolutionActive());
                 broadcastToRoom(roomId, String.format("type=SPECIAL_EFFECT effect=REVOLUTION active=%s", gameContext.isRevolutionActive()), null);
