@@ -206,11 +206,19 @@ public class GameEngine {
                 playerFinished = true;
                 logger.info("プレイヤー {} が {}位で終了", playerId, playerRank);
                 
-                // 3人が終了したらゲーム終了
-                if (context.getFinishedPlayers().size() >= 3) {
+                // 残り1人になったら終了
+                if (context.getActivePlayers() <= 1) {
+                    // 残っているプレイヤーに最終順位を付与
+                    for (String pid : context.getPlayerOrder()) {
+                        if (!context.getPlayerRankings().containsKey(pid)) {
+                            int rank = context.getNextRank();
+                            context.setPlayerRanking(pid, rank);
+                            logger.info("最後のプレイヤー {} に {}位を付与", pid, rank);
+                        }
+                    }
                     context.setGameFinished(true);
                     gameFinished = true;
-                    logger.info("ゲーム終了: 3人が終了");
+                    logger.info("ゲーム終了");
                 }
             }
             
