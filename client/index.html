@@ -339,7 +339,11 @@
         }
         // 末尾1文字がスート、それ以外がランク
         const suit = card.slice(-1);
-        const rank = card.slice(0, -1);
+        let rank = card.slice(0, -1);
+        // Tは10に変換
+        if (rank === 'T') {
+          rank = '10';
+        }
         return { rank, suit };
       }
 
@@ -379,6 +383,9 @@
         const isRed = isRedCard(suit);
         const colorClass = isRed ? 'text-red-500' : 'text-black';
         const suitSymbol = SUIT_SYMBOLS_MAP[suit] || '?';
+        
+        // 表示用にランクを変換（Tは10に）
+        const displayRank = rank === 'T' ? '10' : rank;
 
         const cardDiv = document.createElement('div');
         cardDiv.className = `relative w-20 h-28 bg-white border border-gray-300 rounded-lg shadow-md cursor-pointer transition-transform duration-200 ease-in-out ${
@@ -387,7 +394,7 @@
         
         cardDiv.innerHTML = `
           <div class="absolute top-1 left-2 text-2xl font-bold ${colorClass}">
-            <span>${rank}</span>
+            <span>${displayRank}</span>
           </div>
           <div class="absolute inset-0 flex items-center justify-center text-5xl ${colorClass} opacity-60">
             <span>${suitSymbol}</span>
@@ -396,7 +403,7 @@
             <span>${suitSymbol}</span>
           </div>
           <div class="absolute bottom-1 right-2 text-2xl font-bold transform rotate-180 ${colorClass}">
-            <span>${rank}</span>
+            <span>${displayRank}</span>
           </div>
         `;
 
@@ -1205,18 +1212,6 @@
             document.getElementById("playerName").value || "Player";
           
           const msg = `type=CREATE_ROOM roomId=${roomId} name=${playerName} seats=${playerCount} ruleset=MVP`;
-          ws.send(msg);
-          log(`送信: ${msg}`);
-        }
-      }
-
-      function joinRoom() {
-        const roomId = document.getElementById("joinRoomId").value;
-        const playerName =
-          document.getElementById("playerName").value || "Player";
-
-        if (ws && ws.readyState === WebSocket.OPEN && roomId) {
-          const msg = `type=JOIN roomId=${roomId} name=${playerName}`;
           ws.send(msg);
           log(`送信: ${msg}`);
         }
