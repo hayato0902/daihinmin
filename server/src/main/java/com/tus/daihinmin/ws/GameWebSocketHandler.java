@@ -520,13 +520,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             // ゲーム終了の通知
             if (result.isGameFinished()) {
                 logger.info("ゲーム終了");
-                // 最終順位を計算（最後に残ったプレイヤー）
-                for (String pid : gameContext.getPlayerOrder()) {
-                    if (!gameContext.getPlayerRankings().containsKey(pid)) {
-                        gameContext.setPlayerRanking(pid, 4); // 4位
-                        break;
-                    }
-                }
                 broadcastToRoom(roomId, "type=GAME_FINISHED", null);
                 broadcastToRoom(roomId, String.format("type=FINAL_RANKINGS rankings=%s", 
                         formatRankings(gameContext, roomId)), null);
