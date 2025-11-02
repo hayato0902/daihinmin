@@ -29,7 +29,7 @@ public class Move {
     this.cards = new ArrayList<>(cards);
     this.type = determineType(cards);
     this.isRevolution = (type == Type.QUADRUPLE) || 
-                        (type == Type.SEQUENCE && cards.size() >= 5);
+                        (type == Type.SEQUENCE && cards.size() >= 4);
     Collections.sort(this.cards, (a, b) ->
         Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
 }
