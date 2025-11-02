@@ -169,7 +169,7 @@
   </head>
   <body>
     <div class="container">
-      <h1>大富豪ゲーム - WebSocketクライアント</h1>
+      <h1>大富豪ゲームv1 - WebSocketクライアント</h1>
 
       <div class="status">
         <strong>接続状態:</strong>
@@ -320,6 +320,13 @@
         revolution: false,
         jback: false,
         sequence: false,
+        eightCut: false,
+        enableEightCut: false,
+        enableRevolution: false,
+        enableJBack: false,
+        enableSequence: false,
+        enableFiveSkip: false, // ← 追加するならここ
+        // 他のルールもここに追加
       };
       let playerActions = {};
       let isAutoPlay = false;
@@ -1319,13 +1326,43 @@
         lastMovePlayer = null;
         renderField(null);
         
-        // ゲームステータスを初期化
+        // ゲームステータスを初期化（毎回リセット）
         gameStatus = {
           revolution: false,
           jback: false,
-          sequence: false
+          sequence: false,
+          eightCut: false,
+          enableEightCut: false,
+          enableRevolution: false,
+          enableJBack: false,
+          enableSequence: false,
+          enableFiveSkip: false,
         };
-        renderGameEffects(gameStatus);
+
+        if (data.rule) {
+          gameStatus.eightCut = data.rule.enableEightCut === true;
+          gameStatus.enableRevolution = data.rule.enableRevolution === true;
+          gameStatus.enableJBack = data.rule.enableJBack === true;
+          gameStatus.enableSequence = data.rule.enableSequence === true;
+          gameStatus.enableFiveSkip = data.rule.enableFiveSkip === true;
+        }
+      const ruleLabels = {
+          revolution: "革命中",
+          jback: "Jバック中",
+          sequence: "シーケンス中",
+          eightCut: "8切りあり",
+          enableEightCut: "8切りルールあり",
+          enableRevolution: "革命ルールあり",
+          enableJBack: "Jバックルールあり",
+          enableSequence: "シーケンスルールあり",
+          enableFiveSkip: "5スキップルールあり"
+        };
+
+        const enabledRules = Object.entries(gameStatus)
+          .filter(([_, value]) => value === true)
+          .map(([key]) => ruleLabels[key] || key);
+
+        log("有効なルール: " + (enabledRules.length > 0 ? enabledRules.join(" / ") : "なし"));
         
         log('ゲーム開始！');
         if (data.message) {
@@ -1525,7 +1562,7 @@
             ws.send(msgJson);
             log(`送信: ${msgJson}`);
           } else {
-            // 部屋IDが空の場合：通常の部屋作成（JSON形式）
+            // 部屋IDが空の場合：通常の部屋作成（JSON形式）oom
             const msg = {
               type: "CREATE_ROOM",
               seats: 4,

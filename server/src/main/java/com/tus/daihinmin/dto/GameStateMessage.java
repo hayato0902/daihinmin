@@ -1,6 +1,8 @@
 package com.tus.daihinmin.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tus.daihinmin.rules.GameRule;
+
 import java.util.List;
 import java.util.ArrayList;
 
@@ -35,6 +37,9 @@ public class GameStateMessage {
     
     @JsonProperty("finalRankings")
     private List<RankingInfo> finalRankings;
+
+    @JsonProperty("rule")
+    private GameRule rule;
     
     public GameStateMessage() {
         this.timestamp = System.currentTimeMillis();
@@ -117,6 +122,14 @@ public class GameStateMessage {
     
     public void setFinalRankings(List<RankingInfo> finalRankings) {
         this.finalRankings = finalRankings;
+    }
+
+    public GameRule getRule() {
+        return rule;
+    }
+
+    public void setRule(GameRule rule) {
+        this.rule = rule;
     }
     
     // Inner Classes

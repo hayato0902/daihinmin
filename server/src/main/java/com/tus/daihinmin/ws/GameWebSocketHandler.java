@@ -20,6 +20,7 @@ import com.tus.daihinmin.dto.GameStateMessage;
 import com.tus.daihinmin.dto.MessageDto;
 import com.tus.daihinmin.engine.AutoPlayAgent;
 import com.tus.daihinmin.engine.GameEngine;
+import com.tus.daihinmin.rules.GameRule;
 import com.tus.daihinmin.engine.RoomManager;
 import com.tus.daihinmin.engine.RoomManager.PlayerType;
 
@@ -278,10 +279,15 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
 
         String roomId = params.getOrDefault("roomId", "defaultId");
-        String ruleset = params.getOrDefault("ruleset", "MVP");
-        
-        RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, ruleset);
-        
+         // ✅ GameRule を個別のパラメータから構築
+        GameRule rule = new GameRule();
+        rule.setEnableEightCut(Boolean.parseBoolean(params.getOrDefault("enableEightCut", "true")));
+        rule.setEnableRevolution(Boolean.parseBoolean(params.getOrDefault("enableRevolution", "false")));
+        rule.setEnableJBack(Boolean.parseBoolean(params.getOrDefault("enableJBack", "false")));
+        rule.setEnableSequence(Boolean.parseBoolean(params.getOrDefault("enableSequence", "false")));
+
+        RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, rule);
+
         // 作成者を自動的に参加させる
         String playerName = params.getOrDefault("name", "Player");
         
@@ -461,7 +467,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 .collect(java.util.stream.Collectors.toList());
         
         // ゲーム状態を初期化
-        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, seats, playerIds);
+        GameRule rule = room.getRule();
+        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, seats, playerIds, rule);
         gameStates.put(roomId, gameContext);
         
         // 現在のプレイヤー名を取得
@@ -483,7 +490,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     // GAME_STARTEDメッセージを構築
                     MessageDto.GameStartedMessage gameStarted = new MessageDto.GameStartedMessage();
                     gameStarted.setMessage("Game started!");
-                    
+                    gameStarted.setRule(room.getRule()); // ← ここでルールをセット
                     // 自分の手札を追加
                     List<String> myHand = hand.stream()
                             .map(com.tus.daihinmin.engine.Card::toString)
@@ -725,9 +732,13 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         } else {
             // 部屋が存在しない場合は作成処理
             int seats = Integer.parseInt(params.getOrDefault("seats", "4"));
-            String ruleset = params.getOrDefault("ruleset", "MVP");
-            
-            RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, ruleset);
+            GameRule rule = new GameRule();
+            rule.setEnableEightCut(Boolean.parseBoolean(params.getOrDefault("enableEightCut", "false")));
+            rule.setEnableRevolution(Boolean.parseBoolean(params.getOrDefault("enableRevolution", "false")));
+            rule.setEnableJBack(Boolean.parseBoolean(params.getOrDefault("enableJBack", "false")));
+            rule.setEnableSequence(Boolean.parseBoolean(params.getOrDefault("enableSequence", "false")));
+
+            RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, rule);
             
             // 作成者を自動的に参加させる
             boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);

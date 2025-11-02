@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
+import com.tus.daihinmin.rules.GameRule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -22,11 +22,11 @@ public class GameEngine {
     /**
      * ゲームを初期化（手札分配など）
      */
-    public GameContext initializeGame(String roomId, int seats, List<String> playerIds) {
-        logger.info("===== GameEngine 階段実装版が読み込まれました =====");
+    public GameContext initializeGame(String roomId, int seats, List<String> playerIds, GameRule rule) {
+        logger.info("===== GameEngine ruleオンオフ版が読み込まれました =====");
 
         GameContext context = new GameContext(roomId);
-        
+        context.setRule(rule);
         // デッキを作成してシャッフル
         List<Card> deck = createDeck();
         Collections.shuffle(deck);
@@ -143,13 +143,13 @@ public class GameEngine {
             
             // 革命チェック
             boolean revolutionTriggered = false;
-            if (move.isRevolution()) {
+            if (context.getRule().isEnableRevolution() && move.isRevolution()) {
                 context.setRevolutionActive(!context.isRevolutionActive());
                 revolutionTriggered = true;
             }
             
             // 階段（シーケンス）チェック
-            if (move.getType() == Move.Type.SEQUENCE) {
+            if (context.getRule().isEnableSequence() && move.getType() == Move.Type.SEQUENCE) {
                 context.setSequenceActive(true);
             } else {
                 context.setSequenceActive(false);
@@ -160,7 +160,7 @@ public class GameEngine {
             boolean hasJack = move.getCards().stream().anyMatch(card -> 
                 card.getRank() == Card.Rank.JACK);
             logger.info("Jバックチェック: カードにJが含まれる={}, 現在のJバック状態={}", hasJack, context.isJBackActive());
-            if (hasJack) {
+            if (context.getRule().isEnableJBack() && hasJack) {
                 boolean oldState = context.isJBackActive();
                 context.setJBackActive(!context.isJBackActive());
                 jBackTriggered = true;
@@ -171,7 +171,7 @@ public class GameEngine {
             boolean eightCutTriggered = false;
             boolean hasEight = move.getCards().stream().anyMatch(card -> 
                 card.getRank() == Card.Rank.EIGHT);
-            if (hasEight) {
+            if (context.getRule().isEnableEightCut() && hasEight) {
                 eightCutTriggered = true;
             }
 
@@ -185,7 +185,7 @@ public class GameEngine {
                 .count();
                  skipCount += fiveCount; // 5の枚数分スキップカウントを増やす
 
-            if (fiveCount > 0) {
+            if (context.getRule().isEnableFiveSkip() && fiveCount > 0) {
                 skipTriggered = true;
                 skipCount = Math.min(skipCount, context.getActivePlayers()-1);
                 context.setSkipCount(skipCount);
@@ -222,7 +222,7 @@ public class GameEngine {
                 }
             }
             
-            if (hasEight) {
+            if (hasEight && context.getRule().isEnableEightCut()) {
                 // 8切り：場を流して同じプレイヤーが続行
                 context.clearField();
                 // 現在のプレイヤーはそのまま
@@ -379,6 +379,7 @@ public class GameEngine {
      */
     public static class GameContext {
         private final String roomId;
+         private GameRule rule;
         private String currentPlayerId;
         private boolean revolutionActive = false;
         private boolean jBackActive = false;
@@ -395,15 +396,20 @@ public class GameEngine {
         private int skipCount = 0; // 何人スキップするか
 
         
-        public GameContext(String roomId) {
-            this.roomId = roomId;
-        }
-        
         // Getters and Setters
         public String getRoomId() { return roomId; }
         public String getCurrentPlayerId() { return currentPlayerId; }
         public void setCurrentPlayerId(String currentPlayerId) { 
             this.currentPlayerId = currentPlayerId; 
+        }
+        public GameContext(String roomId) {
+        this.roomId = roomId;
+        }
+        public GameRule getRule() {
+            return rule;
+        }
+        public void setRule(GameRule rule) {
+            this.rule = rule;
         }
         public boolean isRevolutionActive() { return revolutionActive; }
         public void setRevolutionActive(boolean revolutionActive) { this.revolutionActive = revolutionActive; }
