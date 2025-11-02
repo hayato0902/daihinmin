@@ -26,7 +26,7 @@ public class Move {
         this.type = type;
         this.cards = new ArrayList<>(cards);
         this.isRevolution = (type == Type.QUADRUPLE) || 
-                           (type == Type.SEQUENCE && cards.size() >= 5);
+                           (type == Type.SEQUENCE && cards.size() >= 4);
         
         // カードをソート（強い順）
         Collections.sort(this.cards, (a, b) -> 
