@@ -1604,27 +1604,12 @@
       }
 
       function formatMove(input) {
-        // カンマで分割してカード数を判定
-        const cards = input
-          .split(",")
-          .map((card) => card.trim())
-          .filter((card) => card.length > 0);
-
-        if (cards.length === 1) {
-          return `SINGLE:${cards[0]}`;
-        } else if (cards.length === 2) {
-          return `PAIR:${cards.join(",")}`;
-        } else if (cards.length === 3) {
-          return `TRIPLE:${cards.join(",")}`;
-        } else if (cards.length === 4) {
-          return `QUADRUPLE:${cards.join(",")}`;
-        } else if (cards.length >= 3) {
-          return `SEQUENCE:${cards.join(",")}`;
+          return input
+            .split(",")
+            .map((card) => card.trim())
+            .filter((card) => card.length > 0)
+            .join(",");
         }
-
-        return input;
-      }
-
       function pass() {
         if (ws && ws.readyState === WebSocket.OPEN && currentRoomId) {
           // JSON形式でメッセージを送信
