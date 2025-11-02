@@ -23,7 +23,7 @@ public class GameEngine {
      * ゲームを初期化（手札分配など）
      */
     public GameContext initializeGame(String roomId, int seats, List<String> playerIds) {
-        logger.info("===== GameEngine スキップ機能版loggerが読み込まれました =====");
+        logger.info("===== GameEngine 階段実装版が読み込まれました =====");
 
         GameContext context = new GameContext(roomId);
         
