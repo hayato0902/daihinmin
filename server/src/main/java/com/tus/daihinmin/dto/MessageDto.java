@@ -1,6 +1,8 @@
 package com.tus.daihinmin.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tus.daihinmin.rules.GameRule;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -158,6 +160,9 @@ public class MessageDto {
         @JsonProperty("players")
         private List<PlayerInfo> players;
         
+        @JsonProperty("rule")
+        private GameRule rule;
+
         public GameStartedMessage() {
             this.myHand = new ArrayList<>();
             this.players = new ArrayList<>();
@@ -175,6 +180,8 @@ public class MessageDto {
         public void setCurrentPlayerName(String currentPlayerName) { this.currentPlayerName = currentPlayerName; }
         public List<PlayerInfo> getPlayers() { return players; }
         public void setPlayers(List<PlayerInfo> players) { this.players = players; }
+        public GameRule getRule() { return rule;}
+        public void setRule(GameRule rule) {this.rule = rule;}
         
         public static class PlayerInfo {
             @JsonProperty("playerId")
@@ -207,8 +214,8 @@ public class MessageDto {
             public void setSeat(int seat) { this.seat = seat; }
             public int getCardCount() { return cardCount; }
             public void setCardCount(int cardCount) { this.cardCount = cardCount; }
-        }
     }
+}
     
     /**
      * ERRORメッセージ

@@ -56,6 +56,8 @@ public class GameStateBuilder {
      */
     public GameStateMessage build() {
         GameStateMessage message = new GameStateMessage();
+        message.setRule(context.getRule()); // ← ここでルールをセット
+
         
         // 自分の手札を設定
         message.setMyHand(buildMyHand());
