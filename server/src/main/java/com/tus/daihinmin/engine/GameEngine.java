@@ -268,6 +268,7 @@ public class GameEngine {
                     logger.info("スキップ効果発動！{} 人スキップされます。", skipCount);
                 }
             }
+                        handleSevenPassing(context, playerId, move); // ←ここ！
             
             // 手札が0枚になったかチェック
             boolean playerFinished = false;
@@ -334,7 +335,106 @@ public class GameEngine {
             return new GameResult(false, "Failed to apply move: " + e.getMessage());
         }
     }
-    
+
+
+    // --- 7渡し 変更点 start (GameEngine クラス内に追記) ---
+/**
+ * 7渡しの処理：今回の手に含まれる 7 の枚数だけ、
+ * 現手番プレイヤー -> 次手番プレイヤーへカードを渡す
+ */
+private void handleSevenPassing(GameContext ctx, String playerId, Move move) {
+    if (move == null || move.getCards() == null) return;
+    int passCount = move.countSevens();
+    if (passCount <= 0) return; // 7 を出していなければ何もしない
+
+    // 次のプレイヤー
+    String targetId = getNextPlayerId(ctx, playerId);
+    if (targetId == null) return;
+
+    List<Card> giverHand  = ctx.getPlayerHands().getOrDefault(playerId, new ArrayList<>());
+    List<Card> takerHand  = ctx.getPlayerHands().getOrDefault(targetId, new ArrayList<>());
+
+    // 渡すカードを選ぶ（暫定：常に最弱から）
+    List<Card> toPass = selectCardsToPass(ctx, giverHand, passCount);
+
+    // 手札移動（サーバ側で厳密に管理）
+    for (Card c : toPass) {
+        // remove は equals/hashCode 実装があるので1枚ずつでOK
+        giverHand.remove(c);
+        takerHand.add(c);
+    }
+
+    // 受け取り側手札を強い順/弱い順いずれかでソート（既存の初期配布と同じ基準に合わせる）
+    Collections.sort(takerHand, (a, b) -> Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
+    Collections.sort(giverHand, (a, b) -> Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
+
+    // 反映
+    ctx.getPlayerHands().put(playerId, giverHand);
+    ctx.getPlayerHands().put(targetId, takerHand);
+
+    // クライアント通知用にメッセージ（任意）
+    // ここは既存の GameStateMessage / ログ機構に合わせて適宜
+    logger.info("[7渡し] {} -> {} へ {} 枚: {}", playerId, targetId, passCount, toPass);
+
+    // もし GameStateMessage にイベント配列等があるならここで push:
+    // ctx.addEventMessage(String.format("7渡し: %s が %s に %d 枚を渡した", name(playerId), name(targetId), passCount));
+}
+
+/**
+ * 渡すカードの選定（最弱から n 枚）
+ * 将来的に「人間はUIで選択」に差し替える時は、このメソッドだけ置き換えればOK。
+ */
+private List<Card> selectCardsToPass(GameContext ctx, List<Card> hand, int n) {
+    n = Math.max(0, Math.min(n, hand.size()));
+    if (n == 0) return new ArrayList<>();
+
+    // いまの強弱（革命/Jバック）を考慮した昇順ソートで n 枚ピック
+    boolean rev   = ctx.isRevolutionActive();
+    boolean jback = ctx.isJBackActive();
+
+    List<Card> sorted = new ArrayList<>(hand);
+    sorted.sort((a, b) -> compareByCurrentStrength(a, b, rev, jback));
+
+    return new ArrayList<>(sorted.subList(0, n));
+}
+
+/**
+ * 現在の強弱に基づく比較（簡易版）
+ * 基本は Rank.getValue() を使い、革命時は大小反転、Jバックは（実装に合わせて）全体反転として簡略化。
+ * ※ あなたの既存ルールに厳密に合わせるなら、ここを一箇所調整すれば OK。
+ */
+private int compareByCurrentStrength(Card a, Card b, boolean rev, boolean jback) {
+    int va = a.getRank().getValue();
+    int vb = b.getRank().getValue();
+
+    // ここでは「Jバックは並びを反転」と単純化（プロジェクトの定義に合わせて調整可）
+    // 反転の偶奇で正負が決まるイメージ（rev xor jback）
+    boolean reversed = rev ^ jback;
+
+    if (!reversed) {
+        // 通常：小さい方が弱い
+        return Integer.compare(va, vb);
+    } else {
+        // 反転：大きい方が弱い
+        return Integer.compare(vb, va);
+    }
+}
+
+// ユーティリティ：次プレイヤーIDを取得（既存の順番管理に合わせる）
+// すでに似たメソッドがあればそちらを使ってOK
+private String getNextPlayerId(GameContext ctx, String playerId) {
+    List<String> order = ctx.getPlayerOrder();
+    int idx = order.indexOf(playerId);
+    if (idx < 0) return null;
+    for (int k = 1; k <= order.size(); k++) {
+        String cand = order.get((idx + k) % order.size());
+        // 既に上がった/抜けたプレイヤーはスキップする等、あなたのルールに合わせて必要なら判定
+        return cand;
+    }
+    return null;
+}
+// --- 7渡し 変更点 end ---
+
     /**
      * パスを処理
      */

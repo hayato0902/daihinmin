@@ -265,6 +265,23 @@ public class Move {
     public Type getType() { return type; }
     public List<Card> getCards() { return new ArrayList<>(cards); }
     public boolean isRevolution() { return isRevolution; }
+// --- 7渡し 変更点 start (Move.java に追記) ---
+    public int countSevens() {
+        return countRank(this.cards, Card.Rank.SEVEN);
+    }
+
+/** 指定ランクの枚数を数える */
+    public static int countRank(List<Card> cards, Card.Rank rank) {
+        int c = 0;
+        if (cards == null) return 0;
+        for (Card cd : cards) {
+            if (cd.getRank() == rank) c++;
+        }
+    return c;
+    }
+// --- 7渡し 変更点 end ---
+    
+    
     
     @Override
     public String toString() {
