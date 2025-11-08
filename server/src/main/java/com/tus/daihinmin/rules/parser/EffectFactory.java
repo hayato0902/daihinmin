@@ -1,0 +1,85 @@
+package com.tus.daihinmin.rules.parser;
+
+import com.tus.daihinmin.rules.effect.*;
+import java.util.Map;
+
+/**
+ * 効果オブジェクトを生成するファクトリクラス
+ * JSONデータから適切なEffectインスタンスを作成する
+ */
+public class EffectFactory {
+    
+    /**
+     * JSONマップから効果オブジェクトを生成
+     * 
+     * @param effectData 効果のJSONデータ
+     * @return 生成された効果オブジェクト
+     * @throws IllegalArgumentException 不正な効果タイプの場合
+     */
+    public static Effect createEffect(Map<String, Object> effectData) {
+        if (effectData == null || effectData.isEmpty()) {
+            throw new IllegalArgumentException("Effect data cannot be null or empty");
+        }
+        
+        String type = (String) effectData.get("type");
+        if (type == null) {
+            throw new IllegalArgumentException("Effect type is required");
+        }
+        
+        switch (type.toUpperCase()) {
+            case "CLEAR_FIELD":
+                return new ClearFieldEffect();
+                
+            case "REVOLUTION":
+                return new RevolutionEffect();
+                
+            case "SKIP_NEXT_PLAYER":
+                return createSkipNextPlayerEffect(effectData);
+                
+            case "J_BACK":
+                return new JBackEffect();
+                
+            default:
+                throw new IllegalArgumentException("Unknown effect type: " + type);
+        }
+    }
+    
+    /**
+     * SkipNextPlayerEffectを生成
+     */
+    private static SkipNextPlayerEffect createSkipNextPlayerEffect(Map<String, Object> data) {
+        // skipCountパラメータを取得（オプショナル、デフォルトは1）
+        Object skipCountObj = data.get("skipCount");
+        
+        if (skipCountObj == null) {
+            return new SkipNextPlayerEffect();
+        }
+        
+        int skipCount = parseInteger(skipCountObj);
+        
+        if (skipCount < 1) {
+            throw new IllegalArgumentException("skipCount must be at least 1, got: " + skipCount);
+        }
+        
+        return new SkipNextPlayerEffect(skipCount);
+    }
+    
+    /**
+     * オブジェクトをintに変換
+     */
+    private static int parseInteger(Object obj) {
+        if (obj instanceof Integer) {
+            return (Integer) obj;
+        } else if (obj instanceof Number) {
+            return ((Number) obj).intValue();
+        } else if (obj instanceof String) {
+            try {
+                return Integer.parseInt((String) obj);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Invalid integer value: " + obj, e);
+            }
+        } else {
+            throw new IllegalArgumentException("Cannot convert to integer: " + obj);
+        }
+    }
+}
