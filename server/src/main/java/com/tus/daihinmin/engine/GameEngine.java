@@ -6,6 +6,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import com.tus.daihinmin.rules.GameRule;
+import com.tus.daihinmin.rules.RuleEngine;
+import com.tus.daihinmin.rules.context.RuleContext;
+import com.tus.daihinmin.rules.model.RuleSet;
+import com.tus.daihinmin.rules.timing.RuleTiming;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -18,6 +22,11 @@ import org.springframework.stereotype.Component;
 public class GameEngine {
     
     private static final Logger logger = LoggerFactory.getLogger(GameEngine.class);
+    private final RuleEngine ruleEngine;
+    
+    public GameEngine(RuleEngine ruleEngine) {
+        this.ruleEngine = ruleEngine;
+    }
     
     /**
      * ゲームを初期化（手札分配など）
@@ -141,58 +150,124 @@ public class GameEngine {
             // プレイヤーの行動を記録
             context.setPlayerLastAction(playerId, moveStr);
             
-            // 革命チェック
+            // ルールシステムを使用してルールを評価・適用
             boolean revolutionTriggered = false;
-            if (context.getRule().isEnableRevolution() && move.isRevolution()) {
-                context.setRevolutionActive(!context.isRevolutionActive());
-                revolutionTriggered = true;
-            }
-            
-            // 階段（シーケンス）チェック
-            if (context.getRule().isEnableSequence() && move.getType() == Move.Type.SEQUENCE) {
-                context.setSequenceActive(true);
-            } else {
-                context.setSequenceActive(false);
-            }
-            
-            // Jバックチェック（Jが含まれる場合）
             boolean jBackTriggered = false;
-            boolean hasJack = move.getCards().stream().anyMatch(card -> 
-                card.getRank() == Card.Rank.JACK);
-            logger.info("Jバックチェック: カードにJが含まれる={}, 現在のJバック状態={}", hasJack, context.isJBackActive());
-            if (context.getRule().isEnableJBack() && hasJack) {
-                boolean oldState = context.isJBackActive();
-                context.setJBackActive(!context.isJBackActive());
-                jBackTriggered = true;
-                logger.info("Jバック効果が発動: 旧状態={}, 新しい状態={}", oldState, context.isJBackActive());
-            }
-            
-            // 8切りチェック（8が含まれる場合）
             boolean eightCutTriggered = false;
-            boolean hasEight = move.getCards().stream().anyMatch(card -> 
-                card.getRank() == Card.Rank.EIGHT);
-            if (context.getRule().isEnableEightCut() && hasEight) {
-                eightCutTriggered = true;
-            }
-
-            // スキップ効果チェック（例：5を出したら1人スキップ）
             boolean skipTriggered = false;
             int skipCount = 0;
-
-            // 5の枚数をカウント
-            long fiveCount = move.getCards().stream()
-                .filter(card -> card.getRank() == Card.Rank.FIVE)
-                .count();
-                 skipCount += fiveCount; // 5の枚数分スキップカウントを増やす
-
-            if (context.getRule().isEnableFiveSkip() && fiveCount > 0) {
-                skipTriggered = true;
-                skipCount = Math.min(skipCount, context.getActivePlayers()-1);
-                context.setSkipCount(skipCount);
-                logger.info("スキップ効果発動！{} 人スキップされます。", skipCount);
-            }   
-
             
+            // RuleContextを作成
+            RuleContext ruleContext = RuleEngine.createContext(
+                playerId,
+                move.getCards(),
+                move,
+                context.getLastMove(),
+                context.getLastPlayerId(),
+                context.getPlayerHands(),
+                context.getPlayerOrder(),
+                context.getConsecutivePasses(),
+                context.isRevolutionActive(),
+                context.isJBackActive(),
+                context.isSequenceActive()
+            );
+            
+            // RuleSetが設定されている場合はルールエンジンを使用
+            if (context.getRuleSet() != null) {
+                logger.info("新しいルールシステムを使用してルール評価");
+                
+                // ON_CARD_PLAYEDタイミングのルールを評価（Jバックなど）
+                RuleEngine.RuleEvaluationResult onPlayResult = ruleEngine.evaluateRules(
+                    RuleTiming.ON_CARD_PLAYED,
+                    ruleContext,
+                    context.getRuleSet()
+                );
+                
+                // ON_CARD_PLAYEDの評価結果を反映
+                context.setRevolutionActive(ruleContext.isRevolutionActive());
+                context.setJBackActive(ruleContext.isJBackActive());
+                context.setSequenceActive(ruleContext.isSequenceActive());
+                
+                // Jバックの発動をチェック
+                if (onPlayResult.hasTriggeredRule("j_back")) {
+                    jBackTriggered = true;
+                    logger.info("Jバック効果が発動: 新しい状態={}", context.isJBackActive());
+                }
+                
+                // AFTER_CARD_PLAYEDタイミングのルールを評価（8切り、革命、5飛びなど）
+                RuleEngine.RuleEvaluationResult afterPlayResult = ruleEngine.evaluateRules(
+                    RuleTiming.AFTER_CARD_PLAYED,
+                    ruleContext,
+                    context.getRuleSet()
+                );
+                
+                // AFTER_CARD_PLAYEDの評価結果を反映
+                context.setRevolutionActive(ruleContext.isRevolutionActive());
+                context.setJBackActive(ruleContext.isJBackActive());
+                context.setSequenceActive(ruleContext.isSequenceActive());
+                
+                // 効果フラグの取得
+                revolutionTriggered = afterPlayResult.hasTriggeredRule("revolution");
+                eightCutTriggered = ruleContext.shouldClearField();
+                skipTriggered = ruleContext.shouldSkipNextPlayer();
+                skipCount = ruleContext.getSkipCount();
+                
+                if (skipTriggered) {
+                    context.setSkipCount(skipCount);
+                    logger.info("スキップ効果発動！{} 人スキップされます。", skipCount);
+                }
+                
+                logger.info("ルール評価完了 - 革命={}, Jバック={}, 8切り={}, スキップ={}", 
+                    revolutionTriggered, jBackTriggered, eightCutTriggered, skipTriggered);
+            } else {
+                // 旧システム（互換性のため残す）
+                logger.info("旧ルールシステムを使用");
+                
+                // 革命チェック
+                if (context.getRule() != null && context.getRule().isEnableRevolution() && move.isRevolution()) {
+                    context.setRevolutionActive(!context.isRevolutionActive());
+                    revolutionTriggered = true;
+                }
+                
+                // 階段（シーケンス）チェック
+                if (context.getRule() != null && context.getRule().isEnableSequence() && move.getType() == Move.Type.SEQUENCE) {
+                    context.setSequenceActive(true);
+                } else {
+                    context.setSequenceActive(false);
+                }
+                
+                // Jバックチェック（Jが含まれる場合）
+                boolean hasJack = move.getCards().stream().anyMatch(card -> 
+                    card.getRank() == Card.Rank.JACK);
+                logger.info("Jバックチェック: カードにJが含まれる={}, 現在のJバック状態={}", hasJack, context.isJBackActive());
+                if (context.getRule() != null && context.getRule().isEnableJBack() && hasJack) {
+                    boolean oldState = context.isJBackActive();
+                    context.setJBackActive(!context.isJBackActive());
+                    jBackTriggered = true;
+                    logger.info("Jバック効果が発動: 旧状態={}, 新しい状態={}", oldState, context.isJBackActive());
+                }
+                
+                // 8切りチェック（8が含まれる場合）
+                boolean hasEight = move.getCards().stream().anyMatch(card -> 
+                    card.getRank() == Card.Rank.EIGHT);
+                if (context.getRule() != null && context.getRule().isEnableEightCut() && hasEight) {
+                    eightCutTriggered = true;
+                }
+
+                // スキップ効果チェック（例：5を出したら1人スキップ）
+                // 5の枚数をカウント
+                long fiveCount = move.getCards().stream()
+                    .filter(card -> card.getRank() == Card.Rank.FIVE)
+                    .count();
+                skipCount += fiveCount; // 5の枚数分スキップカウントを増やす
+
+                if (context.getRule() != null && context.getRule().isEnableFiveSkip() && fiveCount > 0) {
+                    skipTriggered = true;
+                    skipCount = Math.min(skipCount, context.getActivePlayers()-1);
+                    context.setSkipCount(skipCount);
+                    logger.info("スキップ効果発動！{} 人スキップされます。", skipCount);
+                }
+            }
             
             // 手札が0枚になったかチェック
             boolean playerFinished = false;
@@ -222,7 +297,7 @@ public class GameEngine {
                 }
             }
             
-            if (hasEight && context.getRule().isEnableEightCut()) {
+            if (eightCutTriggered) {
                 // 8切り：場を流して同じプレイヤーが続行
                 context.clearField();
                 // 現在のプレイヤーはそのまま
@@ -380,6 +455,7 @@ public class GameEngine {
     public static class GameContext {
         private final String roomId;
          private GameRule rule;
+        private RuleSet ruleSet;
         private String currentPlayerId;
         private boolean revolutionActive = false;
         private boolean jBackActive = false;
@@ -406,10 +482,21 @@ public class GameEngine {
         this.roomId = roomId;
         }
         public GameRule getRule() {
+            // RuleSetが設定されている場合はGameRuleを使用しない
+            if (ruleSet != null) {
+                return null;
+            }
             return rule;
         }
         public void setRule(GameRule rule) {
             this.rule = rule;
+        }
+        
+        public RuleSet getRuleSet() {
+            return ruleSet;
+        }
+        public void setRuleSet(RuleSet ruleSet) {
+            this.ruleSet = ruleSet;
         }
         public boolean isRevolutionActive() { return revolutionActive; }
         public void setRevolutionActive(boolean revolutionActive) { this.revolutionActive = revolutionActive; }

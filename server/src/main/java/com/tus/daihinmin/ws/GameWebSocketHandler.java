@@ -21,6 +21,8 @@ import com.tus.daihinmin.dto.MessageDto;
 import com.tus.daihinmin.engine.AutoPlayAgent;
 import com.tus.daihinmin.engine.GameEngine;
 import com.tus.daihinmin.rules.GameRule;
+import com.tus.daihinmin.rules.model.RuleSet;
+import com.tus.daihinmin.service.RuleService;
 import com.tus.daihinmin.engine.RoomManager;
 import com.tus.daihinmin.engine.RoomManager.PlayerType;
 
@@ -37,6 +39,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final RoomManager roomManager;
     private final GameEngine gameEngine;
     private final AutoPlayAgent autoPlayAgent;
+    private final RuleService ruleService;
     private final ObjectMapper objectMapper;
     
     // セッション管理（sessionId -> WebSocketSession）
@@ -48,12 +51,13 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     // ゲーム状態管理（roomId -> GameContext）
     private final Map<String, GameEngine.GameContext> gameStates = new ConcurrentHashMap<>();
 
-    public GameWebSocketHandler(SessionManager sessionManager, RoomManager roomManager, GameEngine gameEngine, AutoPlayAgent autoPlayAgent) {
+    public GameWebSocketHandler(SessionManager sessionManager, RoomManager roomManager, GameEngine gameEngine, AutoPlayAgent autoPlayAgent, RuleService ruleService, ObjectMapper objectMapper) {
         this.sessionManager = sessionManager;
         this.roomManager = roomManager;
         this.gameEngine = gameEngine;
         this.autoPlayAgent = autoPlayAgent;
-        this.objectMapper = new ObjectMapper();
+        this.ruleService = ruleService;
+        this.objectMapper = objectMapper;
         
         // AutoPlayAgentの設定
         this.autoPlayAgent.setGameEngine(gameEngine);
@@ -279,14 +283,33 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
 
         String roomId = params.getOrDefault("roomId", "defaultId");
-         // ✅ GameRule を個別のパラメータから構築
-        GameRule rule = new GameRule();
-        rule.setEnableEightCut(Boolean.parseBoolean(params.getOrDefault("enableEightCut", "true")));
-        rule.setEnableRevolution(Boolean.parseBoolean(params.getOrDefault("enableRevolution", "false")));
-        rule.setEnableJBack(Boolean.parseBoolean(params.getOrDefault("enableJBack", "false")));
-        rule.setEnableSequence(Boolean.parseBoolean(params.getOrDefault("enableSequence", "false")));
-
-        RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, rule);
+        
+        RoomManager.GameRoom room;
+        
+        // ruleSetIdが指定されている場合は新しいルールシステムを使用
+        if (params.containsKey("ruleSetId")) {
+            String ruleSetId = params.get("ruleSetId");
+            RuleSet ruleSet = ruleService.getRuleSet(ruleSetId);
+            
+            if (ruleSet == null) {
+                // ルールセットが見つからない場合はデフォルトを使用
+                logger.warn("Rule set not found: {}, using default", ruleSetId);
+                ruleSet = ruleService.getDefaultRuleSet();
+            }
+            
+            room = roomManager.createRoomWithIdAndRuleSet(roomId, seats, ruleSet);
+            logger.info("Room created with RuleSet: {}", ruleSet.getName());
+        } else {
+            // 旧システム（後方互換性のため）
+            GameRule rule = new GameRule();
+            rule.setEnableEightCut(Boolean.parseBoolean(params.getOrDefault("enableEightCut", "true")));
+            rule.setEnableRevolution(Boolean.parseBoolean(params.getOrDefault("enableRevolution", "false")));
+            rule.setEnableJBack(Boolean.parseBoolean(params.getOrDefault("enableJBack", "false")));
+            rule.setEnableSequence(Boolean.parseBoolean(params.getOrDefault("enableSequence", "false")));
+            
+            room = roomManager.createRoomWithId(roomId, seats, rule);
+            logger.info("Room created with GameRule (legacy mode)");
+        }
 
         // 作成者を自動的に参加させる
         String playerName = params.getOrDefault("name", "Player");
@@ -467,8 +490,29 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 .collect(java.util.stream.Collectors.toList());
         
         // ゲーム状態を初期化
+        // RuleSetまたはGameRuleを取得（RuleSetを優先）
+        RuleSet ruleSet = room.getRuleSet();
         GameRule rule = room.getRule();
-        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, seats, playerIds, rule);
+        
+        // RuleSetもGameRuleもnullの場合はデフォルトを使用
+        if (ruleSet == null && rule == null) {
+            logger.warn("No rule set or game rule found for room {}, using default rule set", roomId);
+            ruleSet = ruleService.getDefaultRuleSet();
+        }
+        
+        // RuleSetが設定されている場合はGameRuleを使用しない（nullを渡す）
+        GameRule ruleToPass = (ruleSet != null) ? null : rule;
+        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, seats, playerIds, ruleToPass);
+        
+        // RuleSetが設定されている場合はGameContextに設定
+        if (ruleSet != null) {
+            gameContext.setRuleSet(ruleSet);
+            logger.info("RuleSet applied to game context: {}", ruleSet.getName());
+        } else if (rule != null) {
+            gameContext.setRule(rule);
+            logger.info("GameRule applied to game context");
+        }
+        
         gameStates.put(roomId, gameContext);
         
         // 現在のプレイヤー名を取得
@@ -490,7 +534,16 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     // GAME_STARTEDメッセージを構築
                     MessageDto.GameStartedMessage gameStarted = new MessageDto.GameStartedMessage();
                     gameStarted.setMessage("Game started!");
-                    gameStarted.setRule(room.getRule()); // ← ここでルールをセット
+                    
+                    // RuleSetまたはGameRuleを設定（RuleSetを優先）
+                    if (ruleSet != null) {
+                        gameStarted.setRuleSet(ruleSet);
+                        logger.debug("Sending RuleSet to player {}: {}", playerId, ruleSet.getName());
+                    } else if (rule != null) {
+                        gameStarted.setRule(rule);
+                        logger.debug("Sending GameRule to player {}", playerId);
+                    }
+                    
                     // 自分の手札を追加
                     List<String> myHand = hand.stream()
                             .map(com.tus.daihinmin.engine.Card::toString)
@@ -732,13 +785,32 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         } else {
             // 部屋が存在しない場合は作成処理
             int seats = Integer.parseInt(params.getOrDefault("seats", "4"));
-            GameRule rule = new GameRule();
-            rule.setEnableEightCut(Boolean.parseBoolean(params.getOrDefault("enableEightCut", "false")));
-            rule.setEnableRevolution(Boolean.parseBoolean(params.getOrDefault("enableRevolution", "false")));
-            rule.setEnableJBack(Boolean.parseBoolean(params.getOrDefault("enableJBack", "false")));
-            rule.setEnableSequence(Boolean.parseBoolean(params.getOrDefault("enableSequence", "false")));
-
-            RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, rule);
+            RoomManager.GameRoom room;
+            
+            // ruleSetIdが指定されている場合は新しいルールシステムを使用
+            if (params.containsKey("ruleSetId")) {
+                String ruleSetId = params.get("ruleSetId");
+                RuleSet ruleSet = ruleService.getRuleSet(ruleSetId);
+                
+                if (ruleSet == null) {
+                    // ルールセットが見つからない場合はデフォルトを使用
+                    logger.warn("Rule set not found: {}, using default", ruleSetId);
+                    ruleSet = ruleService.getDefaultRuleSet();
+                }
+                
+                room = roomManager.createRoomWithIdAndRuleSet(roomId, seats, ruleSet);
+                logger.info("Room created with RuleSet: {}", ruleSet.getName());
+            } else {
+                // 旧システム（後方互換性のため）
+                GameRule rule = new GameRule();
+                rule.setEnableEightCut(Boolean.parseBoolean(params.getOrDefault("enableEightCut", "false")));
+                rule.setEnableRevolution(Boolean.parseBoolean(params.getOrDefault("enableRevolution", "false")));
+                rule.setEnableJBack(Boolean.parseBoolean(params.getOrDefault("enableJBack", "false")));
+                rule.setEnableSequence(Boolean.parseBoolean(params.getOrDefault("enableSequence", "false")));
+                
+                room = roomManager.createRoomWithId(roomId, seats, rule);
+                logger.info("Room created with GameRule (legacy mode)");
+            }
             
             // 作成者を自動的に参加させる
             boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);

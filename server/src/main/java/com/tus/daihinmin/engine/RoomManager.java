@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import com.tus.daihinmin.rules.GameRule;
+import com.tus.daihinmin.rules.model.RuleSet;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,10 +29,29 @@ public class RoomManager {
     }
     
     /**
+     * 新しい部屋を作成（RuleSet版）
+     */
+    public GameRoom createRoomWithRuleSet(int maxSeats, RuleSet ruleSet) {
+        String roomId = generateRoomId();
+        GameRoom room = new GameRoom(roomId, maxSeats, ruleSet);
+        rooms.put(roomId, room);
+        return room;
+    }
+    
+    /**
      * 指定IDで新しい部屋を作成
      */
     public GameRoom createRoomWithId(String roomId, int maxSeats, GameRule rule) {
         GameRoom room = new GameRoom(roomId, maxSeats, rule);
+        rooms.put(roomId, room);
+        return room;
+    }
+    
+    /**
+     * 指定IDで新しい部屋を作成（RuleSet版）
+     */
+    public GameRoom createRoomWithIdAndRuleSet(String roomId, int maxSeats, RuleSet ruleSet) {
+        GameRoom room = new GameRoom(roomId, maxSeats, ruleSet);
         rooms.put(roomId, room);
         return room;
     }
@@ -98,6 +118,7 @@ public class RoomManager {
         private final String roomId;
         private final int maxSeats;
         private final GameRule rule;
+        private final RuleSet ruleSet;
         private final Map<Integer, Player> players = new ConcurrentHashMap<>();
         private final Set<String> startRequests = new HashSet<>();
         private GameState state = GameState.WAITING;
@@ -106,6 +127,14 @@ public class RoomManager {
             this.roomId = roomId;
             this.maxSeats = maxSeats;
             this.rule = rule;
+            this.ruleSet = null;
+        }
+        
+        public GameRoom(String roomId, int maxSeats, RuleSet ruleSet) {
+            this.roomId = roomId;
+            this.maxSeats = maxSeats;
+            this.rule = null;
+            this.ruleSet = ruleSet;
         }
         
         public boolean addPlayer(String playerId, String playerName, PlayerType type) {
@@ -173,6 +202,7 @@ public class RoomManager {
         public String getRoomId() { return roomId; }
         public int getMaxSeats() { return maxSeats; }
         public GameRule getRule() {return rule;}
+        public RuleSet getRuleSet() {return ruleSet;}
         public Map<Integer, Player> getPlayers() { return players; }
         public GameState getState() { return state; }
         public void setState(GameState state) { this.state = state; }
