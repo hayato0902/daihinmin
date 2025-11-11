@@ -31,14 +31,27 @@ public class RuleService {
     
     /**
      * デフォルトルールセットを初期化
+     * 基本的な3つのルールセット（default, beginner_mode, advanced_rules）を自動的にロードする
      */
     private void initializeDefaultRuleSet() {
         try {
+            // デフォルトルールセット
             RuleSet defaultRuleSet = RuleParser.createDefaultRuleSet();
             ruleSetCache.put(DEFAULT_RULESET_ID, defaultRuleSet);
             logger.info("Default rule set initialized: {}", defaultRuleSet.getName());
+            
+            // 初心者モードルールセット
+            RuleSet beginnerRuleSet = RuleParser.createBeginnerRuleSet();
+            ruleSetCache.put(beginnerRuleSet.getId(), beginnerRuleSet);
+            logger.info("Beginner rule set initialized: {}", beginnerRuleSet.getName());
+            
+            // 上級ルールセット
+            RuleSet advancedRuleSet = RuleParser.createAdvancedRuleSet();
+            ruleSetCache.put(advancedRuleSet.getId(), advancedRuleSet);
+            logger.info("Advanced rule set initialized: {}", advancedRuleSet.getName());
+            
         } catch (Exception e) {
-            logger.error("Failed to initialize default rule set", e);
+            logger.error("Failed to initialize default rule sets", e);
         }
     }
     
@@ -119,9 +132,11 @@ public class RuleService {
      * @return 削除に成功した場合true
      */
     public boolean deleteRuleSet(String ruleSetId) {
-        // デフォルトルールセットは削除できない
-        if (DEFAULT_RULESET_ID.equals(ruleSetId)) {
-            logger.warn("Cannot delete default rule set");
+        // 基本ルールセット（default, beginner_mode, advanced_rules）は削除できない
+        if (DEFAULT_RULESET_ID.equals(ruleSetId) || 
+            "beginner_mode".equals(ruleSetId) || 
+            "advanced_rules".equals(ruleSetId)) {
+            logger.warn("Cannot delete built-in rule set: {}", ruleSetId);
             return false;
         }
         
@@ -155,18 +170,22 @@ public class RuleService {
     }
     
     /**
-     * ルールセットキャッシュをクリア（デフォルトルールセットは残す）
+     * ルールセットキャッシュをクリア（基本ルールセットは残す）
      */
     public void clearCache() {
         RuleSet defaultRuleSet = ruleSetCache.get(DEFAULT_RULESET_ID);
+        RuleSet beginnerRuleSet = ruleSetCache.get("beginner_mode");
+        RuleSet advancedRuleSet = ruleSetCache.get("advanced_rules");
         ruleSetCache.clear();
         
-        if (defaultRuleSet != null) {
+        if (defaultRuleSet != null && beginnerRuleSet != null && advancedRuleSet != null) {
             ruleSetCache.put(DEFAULT_RULESET_ID, defaultRuleSet);
+            ruleSetCache.put("beginner_mode", beginnerRuleSet);
+            ruleSetCache.put("advanced_rules", advancedRuleSet);
         } else {
             initializeDefaultRuleSet();
         }
         
-        logger.info("Rule set cache cleared (default rule set preserved)");
+        logger.info("Rule set cache cleared (basic rule sets preserved)");
     }
 }

@@ -115,6 +115,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 case "PLAY" -> handlePlay(session, params);
                 case "PASS" -> handlePass(session, params);
                 case "AUTO_PLAY", "AUTO_PLAY_TOGGLE" -> handleAutoPlayToggle(session, params);
+                case "UPDATE_RULESET" -> handleUpdateRuleSet(session, params);
                 case "HEARTBEAT" -> handleHeartbeat(session, params);
                 default -> sendError(session, "UNKNOWN_TYPE", "Unknown message type: " + type);
             }
@@ -321,6 +322,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 roomId, 
                 "Room created successfully"
             );
+            // ルールセット情報を追加
+            if (room.getRuleSetId() != null) {
+                roomCreated.setRuleSetId(room.getRuleSetId());
+                roomCreated.setRuleSetName(room.getRuleSetName());
+            }
             sendJsonMessage(session, roomCreated);
             
             // JOINEDメッセージ送信（JSON形式）
@@ -330,6 +336,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     p.getPlayerId(), p.getPlayerName(), p.getSeat()
                 );
                 joinedMsg.getPlayers().add(playerInfo);
+            }
+            // ルールセット情報を追加
+            if (room.getRuleSetId() != null) {
+                joinedMsg.setRuleSetId(room.getRuleSetId());
+                joinedMsg.setRuleSetName(room.getRuleSetName());
             }
             sendJsonMessage(session, joinedMsg);
             logger.info("Room {} created by player {}", roomId, playerId);
@@ -365,7 +376,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
 
         // RoomManagerで参加処理  
-        String playerName = "Player";
+        String playerName = params.getOrDefault("name", "Player");
         
         boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);
         if (joined) {
@@ -380,6 +391,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         p.getPlayerId(), p.getPlayerName(), p.getSeat()
                     );
                     joinedMsg.getPlayers().add(playerInfo);
+                }
+                
+                // ルールセット情報を追加
+                if (room.getRuleSetId() != null) {
+                    joinedMsg.setRuleSetId(room.getRuleSetId());
+                    joinedMsg.setRuleSetName(room.getRuleSetName());
                 }
                 
                 sendJsonMessage(session, joinedMsg);
@@ -812,8 +829,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 logger.info("Room created with GameRule (legacy mode)");
             }
             
-            // 作成者を自動的に参加させる
-            boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);
+            // 作成者を自動的に参加させる（HOSTとして）
+            boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.HOST);
             if (joined) {
                 sendMessage(session, String.format("type=ROOM_CREATED roomId=%s", roomId));
                 sendMessage(session, String.format("type=JOINED roomId=%s playerId=%s seat=1 playerName=%s", roomId, playerId, playerName));
@@ -935,6 +952,73 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         } catch (IOException e) {
             logger.error("Failed to handle auto pass: {}", e.getMessage(), e);
         }
+    }
+
+    /**
+     * UPDATE_RULESETメッセージ処理
+     * ホストのみがルールセットを変更可能
+     */
+    private void handleUpdateRuleSet(WebSocketSession session, Map<String, String> params) throws IOException {
+        String playerId = findPlayerIdBySession(session.getId());
+        if (playerId == null || playerId.equals("unknown")) {
+            sendError(session, "NOT_AUTHENTICATED", "Player not authenticated");
+            return;
+        }
+        
+        // プレイヤーが参加している部屋を検索
+        RoomManager.GameRoom room = roomManager.findRoomByPlayer(playerId);
+        if (room == null) {
+            sendError(session, "NOT_IN_ROOM", "Player is not in any room");
+            return;
+        }
+        
+        // ホストかどうかチェック
+        if (!room.isHost(playerId)) {
+            sendError(session, "PERMISSION_DENIED", "Only the host can change the ruleset");
+            return;
+        }
+        
+        // ゲーム開始後は変更不可
+        if (room.getState() != RoomManager.GameState.WAITING) {
+            sendError(session, "GAME_ALREADY_STARTED", "Cannot change ruleset after game has started");
+            return;
+        }
+        
+        // 新しいルールセットIDを取得
+        String newRuleSetId = params.get("ruleSetId");
+        if (newRuleSetId == null || newRuleSetId.isEmpty()) {
+            sendError(session, "MISSING_RULESET_ID", "RuleSet ID is required");
+            return;
+        }
+        
+        // ルールセットを取得
+        RuleSet newRuleSet = ruleService.getRuleSet(newRuleSetId);
+        if (newRuleSet == null) {
+            sendError(session, "RULESET_NOT_FOUND", "RuleSet not found: " + newRuleSetId);
+            return;
+        }
+        
+        // ルールセットを更新
+        boolean success = roomManager.updateRoomRuleSet(room.getRoomId(), playerId, newRuleSet);
+        if (!success) {
+            sendError(session, "UPDATE_FAILED", "Failed to update ruleset");
+            return;
+        }
+        
+        // 更新成功メッセージを作成
+        MessageDto.RuleSetUpdatedMessage updateMsg = new MessageDto.RuleSetUpdatedMessage(
+            room.getRoomId(),
+            newRuleSet.getId(),
+            newRuleSet.getName(),
+            "RuleSet updated successfully",
+            playerId
+        );
+        
+        // 部屋の全プレイヤーに通知
+        broadcastJsonToRoom(room.getRoomId(), updateMsg, null);
+        
+        logger.info("RuleSet updated for room {} by host {}: {}", 
+            room.getRoomId(), playerId, newRuleSet.getName());
     }
 
     /**

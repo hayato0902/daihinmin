@@ -299,4 +299,140 @@ public class RuleParser {
         
         return builder.build();
     }
+    
+    /**
+     * 初心者向けルールセットを生成
+     * 8切りのみを有効にしたシンプルなルールセット
+     * 
+     * @return 初心者向けのRuleSet
+     */
+    public static RuleSet createBeginnerRuleSet() {
+        RuleSet.Builder builder = new RuleSet.Builder()
+                .id("beginner_mode")
+                .name("初心者モード")
+                .description("シンプルなルールセット（8切りのみ）");
+        
+        // 8切りルール（有効）
+        Rule eightCutRule = new Rule.Builder()
+                .id("eight_cut")
+                .name("8切り")
+                .description("8が出されたら場を流す")
+                .timing(RuleTiming.AFTER_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(8))
+                .addEffect(new com.tus.daihinmin.rules.effect.ClearFieldEffect())
+                .priority(100)
+                .enabled(true)
+                .build();
+        builder.addRule(eightCutRule);
+        
+        // 革命ルール（無効）
+        Rule revolutionRule = new Rule.Builder()
+                .id("revolution")
+                .name("革命")
+                .description("4枚以上出されたら革命")
+                .timing(RuleTiming.AFTER_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardCountCondition(4, 
+                    com.tus.daihinmin.rules.condition.CardCountCondition.Operator.GREATER_OR_EQUAL))
+                .addEffect(new com.tus.daihinmin.rules.effect.RevolutionEffect())
+                .priority(90)
+                .enabled(false)
+                .build();
+        builder.addRule(revolutionRule);
+        
+        // Jバックルール（無効）
+        Rule jBackRule = new Rule.Builder()
+                .id("j_back")
+                .name("Jバック")
+                .description("Jが出されたら一時的に強弱を逆転")
+                .timing(RuleTiming.ON_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(11))
+                .addEffect(new com.tus.daihinmin.rules.effect.JBackEffect())
+                .priority(80)
+                .enabled(false)
+                .build();
+        builder.addRule(jBackRule);
+        
+        // 5飛びルール（無効）
+        Rule fiveSkipRule = new Rule.Builder()
+                .id("five_skip")
+                .name("5飛び")
+                .description("5が出されたら次のプレイヤーをスキップ")
+                .timing(RuleTiming.AFTER_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(5))
+                .addEffect(new com.tus.daihinmin.rules.effect.SkipNextPlayerEffect(1))
+                .priority(70)
+                .enabled(false)
+                .build();
+        builder.addRule(fiveSkipRule);
+        
+        return builder.build();
+    }
+    
+    /**
+     * 上級者向けルールセットを生成
+     * すべての特殊ルールを有効にした上級者向けルールセット
+     * 
+     * @return 上級者向けのRuleSet
+     */
+    public static RuleSet createAdvancedRuleSet() {
+        RuleSet.Builder builder = new RuleSet.Builder()
+                .id("advanced_rules")
+                .name("上級ルール")
+                .description("すべての特殊ルールを含む上級者向けルールセット");
+        
+        // 8切りルール
+        Rule eightCutRule = new Rule.Builder()
+                .id("eight_cut")
+                .name("8切り")
+                .description("8が出されたら場を流す")
+                .timing(RuleTiming.AFTER_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(8))
+                .addEffect(new com.tus.daihinmin.rules.effect.ClearFieldEffect())
+                .priority(100)
+                .enabled(true)
+                .build();
+        builder.addRule(eightCutRule);
+        
+        // 革命ルール
+        Rule revolutionRule = new Rule.Builder()
+                .id("revolution")
+                .name("革命")
+                .description("4枚以上出されたら革命")
+                .timing(RuleTiming.AFTER_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardCountCondition(4, 
+                    com.tus.daihinmin.rules.condition.CardCountCondition.Operator.GREATER_OR_EQUAL))
+                .addEffect(new com.tus.daihinmin.rules.effect.RevolutionEffect())
+                .priority(90)
+                .enabled(true)
+                .build();
+        builder.addRule(revolutionRule);
+        
+        // Jバックルール
+        Rule jBackRule = new Rule.Builder()
+                .id("j_back")
+                .name("Jバック")
+                .description("Jが出されたら一時的に強弱を逆転")
+                .timing(RuleTiming.ON_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(11))
+                .addEffect(new com.tus.daihinmin.rules.effect.JBackEffect())
+                .priority(80)
+                .enabled(true)
+                .build();
+        builder.addRule(jBackRule);
+        
+        // 5飛びルール
+        Rule fiveSkipRule = new Rule.Builder()
+                .id("five_skip")
+                .name("5飛び")
+                .description("5が出されたら次のプレイヤーをスキップ")
+                .timing(RuleTiming.AFTER_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(5))
+                .addEffect(new com.tus.daihinmin.rules.effect.SkipNextPlayerEffect(1))
+                .priority(70)
+                .enabled(true)
+                .build();
+        builder.addRule(fiveSkipRule);
+        
+        return builder.build();
+    }
 }

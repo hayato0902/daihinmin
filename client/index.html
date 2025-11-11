@@ -218,17 +218,29 @@
             type="text"
             id="roomIdInput"
             placeholder="部屋ID（空白で自動生成）"
+            value="id"
           />
           
           <h3>部屋作成</h3>
           <div>
             <input
-              type="value"
+              type="number"
               id="playerCount"
               placeholder="プレイ人数"
+              min="2"
+              max="5"
+              value="2"
             />
+            <select id="ruleSetSelect" style="width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ccc; border-radius: 4px;">
+              <option value="default">デフォルトルール</option>
+              <option value="beginner_mode">初心者モード</option>
+              <option value="advanced_rules">上級ルール</option>
+            </select>
             <button id="createRoomBtn" onclick="createRoom()" disabled>
               部屋を作成
+            </button>
+            <button onclick="window.location.href='rule-creator.html'" style="margin-top: 5px; width: 100%; padding: 10px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer;">
+              🎨 カスタムルールを作成
             </button>
           </div>
 
@@ -242,14 +254,14 @@
           <h3>ルール設定</h3>
           <div style="background: #f8f9fa; padding: 10px; border-radius: 4px; margin: 5px 0;">
             <p style="margin: 0 0 8px 0; font-size: 0.85em; color: #555;">
-              ゲーム開始前にルールセットを登録してください
+              基本ルールは自動的にサーバに登録されています
             </p>
             <button id="setupDefaultRulesBtn" onclick="setupDefaultRules()" disabled>
-              📋 デフォルトルールを設定
+              🔄 基本ルールを再登録
             </button>
             <div id="ruleSetupStatus" style="margin: 8px 0 0 0; font-size: 0.9em; min-height: 20px;"></div>
             <div id="ruleSetupDetails" style="margin: 8px 0 0 0; font-size: 0.8em; color: #666; display: none;">
-              <strong>登録されるルール:</strong>
+              <strong>利用可能なルール:</strong>
               <ul style="margin: 5px 0; padding-left: 20px;">
                 <li>8切り - 8が出たら場を流す</li>
                 <li>革命 - 4枚以上で強弱逆転</li>
@@ -806,8 +818,20 @@
             log("WebSocket接続が確立されました", "connected");
             updateConnectionStatus(true);
             
-            // ルール設定ボタンを有効化
+            // 基本ルールセットはサーバ側で自動的にロード済み
+            const statusElement = document.getElementById('ruleSetupStatus');
+            statusElement.innerHTML = '✅ <strong>基本ルールが使用可能です</strong><br><small>デフォルト、初心者、上級ルールがサーバに登録されています</small>';
+            statusElement.style.color = '#28a745';
+            
+            // 詳細を表示
+            const detailsElement = document.getElementById('ruleSetupDetails');
+            detailsElement.style.display = 'block';
+            
+            // ルール設定ボタンを有効化（カスタムルール追加用）
             document.getElementById("setupDefaultRulesBtn").disabled = false;
+            
+            // カスタムルールセットを読み込み
+            updateRuleSetSelect();
 
             // HELLO送信（JSON形式）
             const helloMsg = {
@@ -1298,6 +1322,17 @@
         if (data.message) {
           log(data.message);
         }
+        
+        // 部屋作成者を自分として登録
+        if (playerId) {
+          roomPlayers[playerId] = {
+            name: document.getElementById("playerName").value || "Player",
+            seat: 0
+          };
+          playerNames[playerId] = roomPlayers[playerId].name;
+          updatePlayersDisplay();
+          renderPlayersInfo();
+        }
       }
       
       /**
@@ -1311,15 +1346,33 @@
         
         // プレイヤー情報を更新
         if (data.players && data.players.length > 0) {
-          roomPlayers = {};
-          data.players.forEach(player => {
+          // 複数のプレイヤー情報がある場合は全体を更新（自分が参加した時）
+          // 1人だけの場合は追加更新（他のプレイヤーが参加した時）
+          if (data.players.length === 1 && Object.keys(roomPlayers).length > 0) {
+            // 既存のプレイヤーリストに新しいプレイヤーを追加
+            const player = data.players[0];
             roomPlayers[player.playerId] = {
               name: player.playerName,
               seat: player.seat
             };
             playerNames[player.playerId] = player.playerName;
-          });
-          log(`参加プレイヤー: ${data.players.length}人`);
+            log(`新しいプレイヤーが参加: ${player.playerName}`);
+          } else {
+            // 全プレイヤーリストで上書き
+            roomPlayers = {};
+            data.players.forEach(player => {
+              roomPlayers[player.playerId] = {
+                name: player.playerName,
+                seat: player.seat
+              };
+              playerNames[player.playerId] = player.playerName;
+            });
+            log(`参加プレイヤー: ${data.players.length}人`);
+          }
+          
+          // プレイヤー表示を更新
+          updatePlayersDisplay();
+          renderPlayersInfo();
         }
         
         if (data.message) {
@@ -1613,30 +1666,31 @@
         const roomId = document.getElementById("roomIdInput").value.trim();
         const playerName =
           document.getElementById("playerName").value || "Player";
+        const ruleSetId = document.getElementById("ruleSetSelect").value || "default";
 
         if (ws && ws.readyState === WebSocket.OPEN) {
           if (roomId) {
-            // 部屋IDが指定されている場合：JOIN_OR_CREATE（JSON形式）
+            // 部屋IDが指定されている場合：JOIN（JSON形式）
             const msg = {
-              type: "JOIN_OR_CREATE",
+              type: "JOIN",
               roomId: roomId,
-              name: playerName,
-              seats: 4,
-              ruleSetId: "default"
+              name: playerName
             };
             const msgJson = JSON.stringify(msg);
             ws.send(msgJson);
-            log(`送信: ${msgJson}`);
+            log(`部屋に参加: ${roomId}`);
           } else {
             // 部屋IDが空の場合：通常の部屋作成（JSON形式）
             const msg = {
               type: "CREATE_ROOM",
-              seats: 4,
-              ruleSetId: "default"
+              roomId: "room_" + Date.now(),
+              name: playerName,
+              seats: parseInt(document.getElementById("playerCount").value) || 4,
+              ruleSetId: ruleSetId
             };
             const msgJson = JSON.stringify(msg);
             ws.send(msgJson);
-            log(`送信: ${msgJson}`);
+            log(`部屋を作成 (ルール: ${ruleSetId})`);
           }
         }
       }
@@ -1647,18 +1701,19 @@
           const roomId = document.getElementById("roomIdInput").value.trim();
           const playerName =
             document.getElementById("playerName").value || "Player";
+          const ruleSetId = document.getElementById("ruleSetSelect").value || "default";
           
           // JSON形式でメッセージを送信
           const msg = {
             type: "CREATE_ROOM",
             roomId: roomId,
             name: playerName,
-            seats: parseInt(playerCount),
-            ruleSetId: "default"  // デフォルトルールセットを使用
+            seats: parseInt(playerCount) || 2,
+            ruleSetId: ruleSetId
           };
           const msgJson = JSON.stringify(msg);
           ws.send(msgJson);
-          log(`送信: ${msgJson}`);
+          log(`部屋を作成: ${roomId} (ルール: ${ruleSetId})`);
         }
       }
 
@@ -1875,7 +1930,7 @@
       }
 
       /**
-       * デフォルトルールセットをサーバーに登録する
+       * 基本ルールセット（デフォルト、初心者、上級）をサーバーに登録する
        */
       async function setupDefaultRules() {
         const statusElement = document.getElementById('ruleSetupStatus');
@@ -1884,108 +1939,285 @@
         
         try {
           button.disabled = true;
-          statusElement.innerHTML = '⏳ ルールを設定中...';
+          statusElement.innerHTML = '⏳ ルールを再登録中...';
           statusElement.style.color = '#666';
           detailsElement.style.display = 'none';
           
-          // デフォルトルールセットのJSON定義
-          const defaultRuleSet = {
-            "id": "default",
-            "name": "標準ルールセット",
-            "description": "大貧民の標準的なルール（8切り、革命、Jバック、5飛び）",
-            "rules": [
-              {
-                "id": "eight_cut",
-                "name": "8切り",
-                "description": "8が出されたら場を流す",
-                "timing": "AFTER_CARD_PLAYED",
-                "condition": {
-                  "type": "CARD_CONTAINS_RANK",
-                  "rank": 8
+          // 基本ルールセットの定義（3種類）
+          const ruleSets = [
+            {
+              "id": "default",
+              "name": "デフォルトルール",
+              "description": "大貧民の標準的なルール（8切り、革命、Jバック、5飛び）",
+              "rules": [
+                {
+                  "id": "eight_cut",
+                  "name": "8切り",
+                  "description": "8が出されたら場を流す",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 8
+                  },
+                  "effects": [
+                    {
+                      "type": "CLEAR_FIELD"
+                    }
+                  ],
+                  "priority": 100,
+                  "enabled": true
                 },
-                "effects": [
-                  {
-                    "type": "CLEAR_FIELD"
-                  }
-                ],
-                "priority": 100,
-                "enabled": true
-              },
-              {
-                "id": "revolution",
-                "name": "革命",
-                "description": "4枚以上のカードが出されたら革命状態を切り替える",
-                "timing": "AFTER_CARD_PLAYED",
-                "condition": {
-                  "type": "CARD_COUNT",
-                  "count": 4,
-                  "operator": ">="
+                {
+                  "id": "revolution",
+                  "name": "革命",
+                  "description": "4枚以上のカードが出されたら革命状態を切り替える",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_COUNT",
+                    "count": 4,
+                    "operator": ">="
+                  },
+                  "effects": [
+                    {
+                      "type": "REVOLUTION"
+                    }
+                  ],
+                  "priority": 90,
+                  "enabled": true
                 },
-                "effects": [
-                  {
-                    "type": "REVOLUTION"
-                  }
-                ],
-                "priority": 90,
-                "enabled": true
-              },
-              {
-                "id": "j_back",
-                "name": "Jバック",
-                "description": "Jが出されたら一時的にカードの強弱を逆転",
-                "timing": "ON_CARD_PLAYED",
-                "condition": {
-                  "type": "CARD_CONTAINS_RANK",
-                  "rank": 11
+                {
+                  "id": "j_back",
+                  "name": "Jバック",
+                  "description": "Jが出されたら一時的にカードの強弱を逆転",
+                  "timing": "ON_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 11
+                  },
+                  "effects": [
+                    {
+                      "type": "J_BACK"
+                    }
+                  ],
+                  "priority": 80,
+                  "enabled": true
                 },
-                "effects": [
-                  {
-                    "type": "J_BACK"
-                  }
-                ],
-                "priority": 80,
-                "enabled": true
-              },
-              {
-                "id": "five_skip",
-                "name": "5飛び",
-                "description": "5が出されたら次のプレイヤーをスキップ",
-                "timing": "AFTER_CARD_PLAYED",
-                "condition": {
-                  "type": "CARD_CONTAINS_RANK",
-                  "rank": 5
-                },
-                "effects": [
-                  {
-                    "type": "SKIP_NEXT_PLAYER",
-                    "skipCount": 1
-                  }
-                ],
-                "priority": 70,
-                "enabled": true
-              }
-            ]
-          };
-          
-          // REST APIでルールセットを登録
-          const apiUrl = `http://${window.location.hostname}:8080/api/rules`;
-          console.log('Sending rule set to:', apiUrl);
-          
-          const response = await fetch(apiUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
+                {
+                  "id": "five_skip",
+                  "name": "5飛び",
+                  "description": "5が出されたら次のプレイヤーをスキップ",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 5
+                  },
+                  "effects": [
+                    {
+                      "type": "SKIP_NEXT_PLAYER",
+                      "skipCount": 1
+                    }
+                  ],
+                  "priority": 70,
+                  "enabled": true
+                }
+              ]
             },
-            body: JSON.stringify(defaultRuleSet)
-          });
+            {
+              "id": "beginner_mode",
+              "name": "初心者モード",
+              "description": "シンプルなルールセット（8切りのみ）",
+              "rules": [
+                {
+                  "id": "eight_cut",
+                  "name": "8切り",
+                  "description": "8が出されたら場を流す",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 8
+                  },
+                  "effects": [
+                    {
+                      "type": "CLEAR_FIELD"
+                    }
+                  ],
+                  "priority": 100,
+                  "enabled": true
+                },
+                {
+                  "id": "revolution",
+                  "name": "革命",
+                  "description": "4枚以上のカードが出されたら革命状態を切り替える",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_COUNT",
+                    "count": 4,
+                    "operator": ">="
+                  },
+                  "effects": [
+                    {
+                      "type": "REVOLUTION"
+                    }
+                  ],
+                  "priority": 90,
+                  "enabled": false
+                },
+                {
+                  "id": "j_back",
+                  "name": "Jバック",
+                  "description": "Jが出されたら一時的にカードの強弱を逆転",
+                  "timing": "ON_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 11
+                  },
+                  "effects": [
+                    {
+                      "type": "J_BACK"
+                    }
+                  ],
+                  "priority": 80,
+                  "enabled": false
+                },
+                {
+                  "id": "five_skip",
+                  "name": "5飛び",
+                  "description": "5が出されたら次のプレイヤーをスキップ",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 5
+                  },
+                  "effects": [
+                    {
+                      "type": "SKIP_NEXT_PLAYER",
+                      "skipCount": 1
+                    }
+                  ],
+                  "priority": 70,
+                  "enabled": false
+                }
+              ]
+            },
+            {
+              "id": "advanced_rules",
+              "name": "上級ルール",
+              "description": "すべての特殊ルールを含む上級者向けルールセット",
+              "rules": [
+                {
+                  "id": "eight_cut",
+                  "name": "8切り",
+                  "description": "8が出されたら場を流す",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 8
+                  },
+                  "effects": [
+                    {
+                      "type": "CLEAR_FIELD"
+                    }
+                  ],
+                  "priority": 100,
+                  "enabled": true
+                },
+                {
+                  "id": "revolution",
+                  "name": "革命",
+                  "description": "4枚以上のカードが出されたら革命状態を切り替える",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_COUNT",
+                    "count": 4,
+                    "operator": ">="
+                  },
+                  "effects": [
+                    {
+                      "type": "REVOLUTION"
+                    }
+                  ],
+                  "priority": 90,
+                  "enabled": true
+                },
+                {
+                  "id": "j_back",
+                  "name": "Jバック",
+                  "description": "Jが出されたら一時的にカードの強弱を逆転",
+                  "timing": "ON_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 11
+                  },
+                  "effects": [
+                    {
+                      "type": "J_BACK"
+                    }
+                  ],
+                  "priority": 80,
+                  "enabled": true
+                },
+                {
+                  "id": "five_skip",
+                  "name": "5飛び",
+                  "description": "5が出されたら次のプレイヤーをスキップ",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 5
+                  },
+                  "effects": [
+                    {
+                      "type": "SKIP_NEXT_PLAYER",
+                      "skipCount": 1
+                    }
+                  ],
+                  "priority": 70,
+                  "enabled": true
+                }
+              ]
+            }
+          ];
           
-          if (response.ok) {
-            const result = await response.json();
-            console.log('Rule set registered:', result);
-            statusElement.innerHTML = '✅ <strong>デフォルトルールを設定しました</strong>';
+          // REST APIで各ルールセットを登録
+          const apiUrl = `http://${window.location.hostname}:8080/api/rules`;
+          console.log('Sending rule sets to:', apiUrl);
+          
+          let successCount = 0;
+          let failCount = 0;
+          
+          for (const ruleSet of ruleSets) {
+            try {
+              const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(ruleSet)
+              });
+              
+              if (response.ok) {
+                const result = await response.json();
+                console.log('Rule set registered:', result);
+                successCount++;
+              } else {
+                const error = await response.json();
+                console.error('Failed to register rule set:', ruleSet.id, error);
+                failCount++;
+              }
+            } catch (err) {
+              console.error('Error registering rule set:', ruleSet.id, err);
+              failCount++;
+            }
+          }
+          
+          if (successCount === ruleSets.length) {
+            statusElement.innerHTML = '✅ <strong>すべてのルールを再登録しました</strong><br><small>デフォルト、初心者、上級ルールが使用可能です</small>';
             statusElement.style.color = '#28a745';
             detailsElement.style.display = 'block';
-            log('デフォルトルールセットを登録しました', 'connected');
+            log(`${successCount}個のルールセットを再登録しました`, 'connected');
+            
+            // ルールセレクトを更新
+            updateRuleSetSelect();
             
             // 部屋作成ボタンを強調
             setTimeout(() => {
@@ -1994,20 +2226,51 @@
                 createRoomBtn.style.animation = 'pulse 1s ease-in-out 3';
               }
             }, 500);
+          } else if (successCount > 0) {
+            statusElement.innerHTML = `⚠️ <strong>一部のルールを再登録しました</strong><br><small>${successCount}個成功、${failCount}個失敗</small>`;
+            statusElement.style.color = '#ff9800';
           } else {
-            const error = await response.json();
-            console.error('Failed to register rule set:', error);
-            statusElement.innerHTML = '❌ <strong>ルール設定に失敗しました</strong><br><small>' + (error.error || response.statusText) + '</small>';
+            statusElement.innerHTML = '❌ <strong>ルール再登録に失敗しました</strong>';
             statusElement.style.color = '#dc3545';
-            log(`ルール設定エラー: ${error.error || response.statusText}`, 'error');
           }
         } catch (error) {
           console.error('Error setting up rules:', error);
-          statusElement.innerHTML = '❌ <strong>ルール設定エラー</strong><br><small>' + error.message + '</small>';
+          statusElement.innerHTML = '❌ <strong>エラーが発生しました</strong><br><small>' + error.message + '</small>';
           statusElement.style.color = '#dc3545';
-          log(`ルール設定エラー: ${error.message}`, 'error');
         } finally {
           button.disabled = false;
+        }
+      }
+
+      /**
+       * ルールセットセレクトボックスを更新
+       */
+      function updateRuleSetSelect() {
+        const select = document.getElementById('ruleSetSelect');
+        if (select) {
+          // カスタムルールセットをローカルストレージから読み込み
+          try {
+            const customRuleSets = JSON.parse(localStorage.getItem('customRuleSets') || '{}');
+            
+            // 既存のカスタムオプションを削除
+            const existingOptions = Array.from(select.options);
+            existingOptions.forEach(option => {
+              if (!['default', 'beginner_mode', 'advanced_rules'].includes(option.value)) {
+                option.remove();
+              }
+            });
+            
+            // カスタムルールセットを追加
+            Object.keys(customRuleSets).forEach(id => {
+              const ruleSet = customRuleSets[id];
+              const option = document.createElement('option');
+              option.value = id;
+              option.textContent = ruleSet.name + ' (カスタム)';
+              select.appendChild(option);
+            });
+          } catch (error) {
+            console.error('Failed to load custom rule sets:', error);
+          }
         }
       }
 
@@ -2128,6 +2391,12 @@
         console.log('=== displayFinalRankings COMPLETE ===');
         console.log('Container HTML:', container.innerHTML);
       }
+
+      // ========== 初期化処理 ==========
+      // ページ読み込み時にカスタムルールセットを読み込み
+      document.addEventListener('DOMContentLoaded', function() {
+        updateRuleSetSelect();
+      });
     </script>
   </body>
 </html>

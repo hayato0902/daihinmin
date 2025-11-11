@@ -60,6 +60,12 @@ public class MessageDto {
         @JsonProperty("message")
         private String message;
         
+        @JsonProperty("ruleSetId")
+        private String ruleSetId;
+        
+        @JsonProperty("ruleSetName")
+        private String ruleSetName;
+        
         public RoomCreatedMessage() {
         }
         
@@ -74,6 +80,10 @@ public class MessageDto {
         public void setRoomId(String roomId) { this.roomId = roomId; }
         public String getMessage() { return message; }
         public void setMessage(String message) { this.message = message; }
+        public String getRuleSetId() { return ruleSetId; }
+        public void setRuleSetId(String ruleSetId) { this.ruleSetId = ruleSetId; }
+        public String getRuleSetName() { return ruleSetName; }
+        public void setRuleSetName(String ruleSetName) { this.ruleSetName = ruleSetName; }
     }
     
     /**
@@ -91,6 +101,12 @@ public class MessageDto {
         
         @JsonProperty("players")
         private List<PlayerInfo> players;
+        
+        @JsonProperty("ruleSetId")
+        private String ruleSetId;
+        
+        @JsonProperty("ruleSetName")
+        private String ruleSetName;
         
         public JoinedMessage() {
             this.players = new ArrayList<>();
@@ -110,6 +126,10 @@ public class MessageDto {
         public void setMessage(String message) { this.message = message; }
         public List<PlayerInfo> getPlayers() { return players; }
         public void setPlayers(List<PlayerInfo> players) { this.players = players; }
+        public String getRuleSetId() { return ruleSetId; }
+        public void setRuleSetId(String ruleSetId) { this.ruleSetId = ruleSetId; }
+        public String getRuleSetName() { return ruleSetName; }
+        public void setRuleSetName(String ruleSetName) { this.ruleSetName = ruleSetName; }
         
         public static class PlayerInfo {
             @JsonProperty("playerId")
@@ -308,6 +328,53 @@ public class MessageDto {
         public void setPlayerId(String playerId) { this.playerId = playerId; }
         public String getMessage() { return message; }
         public void setMessage(String message) { this.message = message; }
+    }
+    
+    /**
+     * RULESET_UPDATEDメッセージ
+     */
+    public static class RuleSetUpdatedMessage {
+        @JsonProperty("type")
+        private String type = "RULESET_UPDATED";
+        
+        @JsonProperty("roomId")
+        private String roomId;
+        
+        @JsonProperty("ruleSetId")
+        private String ruleSetId;
+        
+        @JsonProperty("ruleSetName")
+        private String ruleSetName;
+        
+        @JsonProperty("message")
+        private String message;
+        
+        @JsonProperty("updatedBy")
+        private String updatedBy;
+        
+        public RuleSetUpdatedMessage() {
+        }
+        
+        public RuleSetUpdatedMessage(String roomId, String ruleSetId, String ruleSetName, String message, String updatedBy) {
+            this.roomId = roomId;
+            this.ruleSetId = ruleSetId;
+            this.ruleSetName = ruleSetName;
+            this.message = message;
+            this.updatedBy = updatedBy;
+        }
+        
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        public String getRoomId() { return roomId; }
+        public void setRoomId(String roomId) { this.roomId = roomId; }
+        public String getRuleSetId() { return ruleSetId; }
+        public void setRuleSetId(String ruleSetId) { this.ruleSetId = ruleSetId; }
+        public String getRuleSetName() { return ruleSetName; }
+        public void setRuleSetName(String ruleSetName) { this.ruleSetName = ruleSetName; }
+        public String getMessage() { return message; }
+        public void setMessage(String message) { this.message = message; }
+        public String getUpdatedBy() { return updatedBy; }
+        public void setUpdatedBy(String updatedBy) { this.updatedBy = updatedBy; }
     }
     
     /**
