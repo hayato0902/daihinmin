@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大貧民ルール作成ツール</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .main-content {
+            padding: 30px;
+        }
+
+        .section {
+            margin-bottom: 30px;
+            padding: 25px;
+            background: #f8f9fa;
+            border-radius: 15px;
+            border-left: 5px solid #667eea;
+        }
+
+        .section h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .section h3 {
+            color: #555;
+            margin: 20px 0 15px 0;
+            font-size: 1.3em;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: 600;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .template-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .template-card {
+            background: white;
+            border: 3px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 20px;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+        }
+
+        .template-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+            border-color: #667eea;
+        }
+
+        .template-card.selected {
+            border-color: #667eea;
+            background: #f0f4ff;
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+        }
+
+        .template-card h4 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 1.3em;
+        }
+
+        .template-card p {
+            color: #666;
+            margin-bottom: 15px;
+            line-height: 1.5;
+        }
+
+        .template-card .rules-list {
+            list-style: none;
+            padding: 0;
+        }
+
+        .template-card .rules-list li {
+            padding: 5px 0;
+            color: #555;
+            font-size: 0.9em;
+        }
+
+        .template-card .rules-list li:before {
+            content: "✓ ";
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .rule-item {
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 15px;
+            transition: all 0.3s;
+        }
+
+        .rule-item.enabled {
+            border-color: #4caf50;
+            background: #f1f8f4;
+        }
+
+        .rule-item.disabled {
+            opacity: 0.6;
+            background: #f5f5f5;
+        }
+
+        .rule-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .rule-header h4 {
+            color: #333;
+            font-size: 1.2em;
+            flex: 1;
+        }
+
+        .toggle-switch {
+            position: relative;
+            width: 60px;
+            height: 30px;
+            background: #ccc;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .toggle-switch.on {
+            background: #4caf50;
+        }
+
+        .toggle-switch .slider {
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 24px;
+            height: 24px;
+            background: white;
+            border-radius: 50%;
+            transition: transform 0.3s;
+        }
+
+        .toggle-switch.on .slider {
+            transform: translateX(30px);
+        }
+
+        .rule-description {
+            color: #666;
+            margin-bottom: 15px;
+            line-height: 1.5;
+        }
+
+        .rule-config {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .config-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .config-item label {
+            font-size: 0.9em;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .config-item input,
+        .config-item select {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 0.95em;
+        }
+
+        .btn {
+            padding: 15px 30px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #218838;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(40, 167, 69, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .preview-section {
+            background: #f8f9fa;
+            border: 2px solid #667eea;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+
+        .preview-section h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+
+        .json-preview {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            line-height: 1.6;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .status-message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .status-message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+
+        .status-message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+
+        .status-message.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+            display: block;
+        }
+
+        .icon {
+            font-size: 1.2em;
+        }
+
+        .step-indicator {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 30px;
+            padding: 0 20px;
+        }
+
+        .step {
+            flex: 1;
+            text-align: center;
+            position: relative;
+        }
+
+        .step:not(:last-child)::after {
+            content: '';
+            position: absolute;
+            top: 20px;
+            left: 60%;
+            width: 80%;
+            height: 2px;
+            background: #e0e0e0;
+            z-index: -1;
+        }
+
+        .step.active:not(:last-child)::after {
+            background: #667eea;
+        }
+
+        .step-circle {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #e0e0e0;
+            color: #999;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .step.active .step-circle {
+            background: #667eea;
+            color: white;
+        }
+
+        .step.completed .step-circle {
+            background: #4caf50;
+            color: white;
+        }
+
+        .step-label {
+            font-size: 0.9em;
+            color: #999;
+        }
+
+        .step.active .step-label {
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        @media (max-width: 768px) {
+            .template-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .rule-config {
+                grid-template-columns: 1fr;
+            }
+
+            .button-group {
+                flex-direction: column;
+            }
+
+            .btn {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .step-indicator {
+                flex-direction: column;
+                gap: 20px;
+            }
+
+            .step:not(:last-child)::after {
+                display: none;
+            }
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎴 大貧民ルール作成ツール</h1>
+            <p>カスタムルールセットを作成してゲームをもっと楽しく！</p>
+        </div>
+
+        <div class="main-content">
+            <!-- ステップインジケーター -->
+            <div class="step-indicator">
+                <div class="step active" id="step1">
+                    <div class="step-circle">1</div>
+                    <div class="step-label">テンプレート選択</div>
+                </div>
+                <div class="step" id="step2">
+                    <div class="step-circle">2</div>
+                    <div class="step-label">ルール設定</div>
+                </div>
+                <div class="step" id="step3">
+                    <div class="step-circle">3</div>
+                    <div class="step-label">名前とアップロード</div>
+                </div>
+            </div>
+
+            <!-- ステップ1: テンプレート選択 -->
+            <div id="section-template" class="section fade-in">
+                <h2><span class="icon</h2>">📋</span> ステップ1: テンプレート選択</h2>
+                <p>ベ</p>ースとなるルールセットを選択してください</p>
+
+                <div class="template-grid">
+                    <div class="template-card" data-template="default">
+                        <h4>デフォルトルール</h4>
+                        <p>基本的なルールセット。初心者におすすめ。</p>
+                        <ul class="rules-list">
+                            <li>8切り有効</li>
+                            <li>革命有効</li>
+                            <li>Jバック有効</li>
+                            <li>5飛ばし有効</li>
+                        </ul>
+                    </div>
+
+                    <div class="template-card" data-template="beginner">
+                        <h4>初心者モード</h4>
+                        <p>シンプルなルールで、初めての方でも安心。</p>
+                        <ul class="rules-list">
+                            <li>8切りのみ有効</li>
+                            <li>革命無効</li>
+                            <li>Jバック無効</li>
+                            <li>5飛ばし無効</li>
+                        </ul>
+                    </div>
+
+                    <div class="template-card" data-template="advanced">
+                        <h4>上級ルール</h4>
+                        <p>すべての特殊ルールを活用。熟練者向け。</p>
+                        <ul class="rules-list">
+                            <li>8切り有効</li>
+                            <li>革命有効</li>
+                            <li>Jバック有効</li>
+                            <li>5飛ばし有効</li>
+                            <li>階段有効</li>
+                        </ul>
+                    </div>
+
+                    <div class="template-card" data-template="custom">
+                        <h4>カスタム</h4>
+                        <p>ゼ</p>ロから自分だけのルールを作成。</p>
+                        <ul class="rules-list">
+                            <li>すべてのルールを自由に設定</li>
+                            <li>完全にカスタマイズ可能</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button class="btn btn-primary" onclick="nextStep()" id="nextToRulesBtn" disabled>
+                        次へ：ルール設定 →
+                    </button>
+                </div>
+            </div>
+
+            <!-- ステップ2: ルール設定 -->
+            <div id="section-rules" class="section hidden">
+                <h2><span class="icon">⚙️</span> ステップ2: ルール設定</h2>
+                <p>各ルールを有効/無効にして、細かい設定を調整してください</p>
+
+                <div id="rules-container">
+                    <!-- ルールアイテムはJavaScriptで動的に生成 -->
+                </div>
+
+                <div class="button-group">
+                    <button class="btn btn-secondary" onclick="previousStep()">
+                        ← 戻る
+                    </button>
+                    <button class="btn btn-primary" onclick="nextStep()">
+                        次へ：アップロード →
+                    </button>
+                </div>
+            </div>
+
+            <!-- ステップ3: 名前とアップロード -->
+            <div id="section-upload" class="section hidden">
+                <h2><span class="icon">🚀</span> ステップ3: 名前とアップロード</h2>
+                
+                <div class="form-group">
+                    <label for="rulesetId">ルールセットID *</label>
+                    <input type="text" id="rulesetId" placeholder="例: my_custom_rules" 
+                           pattern="[a-z0-9_]+" title="小文字英数字とアンダースコアのみ使用可能">
+                    <small style="color: #666; display: block; margin-top: 5px;">
+                        ※ 半角英小文字、数字、アンダースコアのみ使用可能
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label for="rulesetName">ルールセット名 *</label>
+                    <input type="text" id="rulesetName" placeholder="例: 私のカスタムルール">
+                </div>
+
+                <div class="form-group">
+                    <label for="rulesetDescription">説明</label>
+                    <textarea id="rulesetDescription" rows="3" 
+                              placeholder="このルールセットの説明を入力してください"></textarea>
+                </div>
+
+                <div class="preview-section">
+                    <h3>JSONプレビュー</h3>
+                    <div class="json-preview" id="jsonPreview"></div>
+                </div>
+
+                <div id="statusMessage" class="status-message"></div>
+
+                <div class="button-group">
+                    <button class="btn btn-secondary" onclick="previousStep()">
+                        ← 戻る
+                    </button>
+                    <button class="btn btn-primary" onclick="previewJson()">
+                        <span class="icon">👁️</span> プレビュー
+                    </button>
+                    <button class="btn btn-success" onclick="uploadRuleSet()" id="uploadBtn">
+                        <span class="icon">☁️</span> アップロード
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentStep = 1;
+        let selectedTemplate = null;
+        let rules = [];
+
+        // テンプレート定義
+        const templates = {
+            default: {
+                name: 'デフォルトルール',
+                rules: [
+                    {
+                        id: 'eight_cut',
+                        name: '8切り',
+                        description: '8を出すと場が流れる',
+                        timing: 'AFTER_PLAY',
+                        enabled: true,
+                        condition: { type: 'CardContainsRank', rank: '8' },
+                        effects: [{ type: 'ClearField' }],
+                        priority: 100
+                    },
+                    {
+                        id: 'revolution',
+                        name: '革命',
+                        description: '4枚以上の同じランクで強さが逆転',
+                        timing: 'AFTER_PLAY',
+                        enabled: true,
+                        condition: { type: 'CardCount', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        effects: [{ type: 'Revolution' }],
+                        priority: 90
+                    },
+                    {
+                        id: 'j_back',
+                        name: 'Jバック',
+                        description: 'Jを出すと一時的に強さが逆転',
+                        timing: 'AFTER_PLAY',
+                        enabled: true,
+                        condition: { type: 'CardContainsRank', rank: 'J' },
+                        effects: [{ type: 'JBack' }],
+                        priority: 80
+                    },
+                    {
+                        id: 'five_skip',
+                        name: '5飛ばし',
+                        description: '5を出すと次のプレイヤーをスキップ',
+                        timing: 'AFTER_PLAY',
+                        enabled: true,
+                        condition: { type: 'CardContainsRank', rank: '5' },
+                        effects: [{ type: 'SkipNextPlayer', skipCount: 1 }],
+                        priority: 70
+                    }
+                ]
+            },
+            beginner: {
+                name: '初心者モード',
+                rules: [
+                    {
+                        id: 'eight_cut',
+                        name: '8切り',
+                        description: '8を出すと場が流れる',
+                        timing: 'AFTER_PLAY',
+                        enabled: true,
+                        condition: { type: 'CardContainsRank', rank: '8' },
+                        effects: [{ type: 'ClearField' }],
+                        priority: 100
+                    },
+                    {
+                        id: 'revolution',
+                        name: '革命',
+                        description: '4枚以上の同じランクで強さが逆転',
+                        timing: 'AFTER_PLAY',
+                        enabled: false,
+                        condition: { type: 'CardCount', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        effects: [{ type: 'Revolution' }],
+                        priority: 90
+                    },
+                    {
+                        id: 'j_back',
+                        name: 'Jバック',
+                        description: 'Jを出すと一時的に強さが逆転',
+                        timing: 'AFTER_PLAY',
+                        enabled: false,
+                        condition: { type: 'CardContainsRank', rank: 'J' },
+                        effects: [{ type: 'JBack' }],
+                        priority: 80
+                    },
+                    {
+                        id: 'five_skip',
+                        name: '5飛ばし',
+                        description: '5を出すと次のプレイヤーをスキップ',
+                        timing: 'AFTER_PLAY',
+                        enabled: false,
+                        condition: { type: 'CardContainsRank', rank: '5' },
+                        effects: [{ type: 'SkipNextPlayer', skipCount: 1 }],
+                        priority: 70
+                    }
+                ]
+            },
+            advanced: {
+                name: '上級ルール',
+                rules: [
+                    {
+                        id: 'eight_cut',
+                        name: '8切り',
+                        description: '8を出すと場が流れる',
+                        timing: 'AFTER_PLAY',
+                        enabled: true,
+                        condition: { type: 'CardContainsRank', rank: '8' },
+                        effects: [{ type: 'ClearField' }],
+                        priority: 100
+                    },
+                    {
+                        id: 'revolution',
+                        name: '革命',
+                        description: '4枚以上の同じランクで強さが逆転',
+                        timing: 'AFTER_PLAY',
+                        enabled: true,
+                        condition: { type: 'CardCount', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        effects: [{ type: 'Revolution' }],
+                        priority: 90
+                    },
+                    {
+                        id: 'j_back',
+                        name: 'Jバック',
+                        description: 'Jを出すと一時的に強さが逆転',
+                        timing: 'AFTER_PLAY',
+                        enabled: true,
+                        condition: { type: 'CardContainsRank', rank: 'J' },
+                        effects: [{ type: 'JBack' }],
+                        priority: 80
+                    },
+                    {
+                        id: 'five_skip',
+                        name: '5飛ばし',
+                        description: '5を出すと次のプレイヤーをスキップ',
+                        timing: 'AFTER_PLAY',
+                        enabled: true,
+                        condition: { type: 'CardContainsRank', rank: '5' },
+                        effects: [{ type: 'SkipNextPlayer', skipCount: 1 }],
+                        priority: 70
+                    }
+                ]
+            },
+            custom: {
+                name: 'カスタム',
+                rules: [
+                    {
+                        id: 'eight_cut',
+                        name: '8切り',
+                        description: '8を出すと場が流れる',
+                        timing: 'AFTER_PLAY',
+                        enabled: false,
+                        condition: { type: 'CardContainsRank', rank: '8' },
+                        effects: [{ type: 'ClearField' }],
+                        priority: 100
+                    },
+                    {
+                        id: 'revolution',
+                        name: '革命',
+                        description: '4枚以上の同じランクで強さが逆転',
+                        timing: 'AFTER_PLAY',
+                        enabled: false,
+                        condition: { type: 'CardCount', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        effects: [{ type: 'Revolution' }],
+                        priority: 90
+                    },
+                    {
+                        id: 'j_back',
+                        name: 'Jバック',
+                        description: 'Jを出すと一時的に強さが逆転',
+                        timing: 'AFTER_PLAY',
+                        enabled: false,
+                        condition: { type: 'CardContainsRank', rank: 'J' },
+                        effects: [{ type: 'JBack' }],
+                        priority: 80
+                    },
+                    {
+                        id: 'five_skip',
+                        name: '5飛ばし',
+                        description: '5を出すと次のプレイヤーをスキップ',
+                        timing: 'AFTER_PLAY',
+                        enabled: false,
+                        condition: { type: 'CardContainsRank', rank: '5' },
+                        effects: [{ type: 'SkipNextPlayer', skipCount: 1 }],
+                        priority: 70
+                    }
+                ]
+            }
+        };
+
+        // 初期化
+        document.addEventListener('DOMContentLoaded', () => {
+            initTemplateSelection();
+        });
+
+        // テンプレート選択の初期化
+        function initTemplateSelection() {
+            const cards = document.querySelectorAll('.template-card');
+            cards.forEach(card => {
+                card.addEventListener('click', () => {
+                    cards.forEach(c => c.classList.remove('selected'));
+                    card.classList.add('selected');
+                    selectedTemplate = card.dataset.template;
+                    document.getElementById('nextToRulesBtn').disabled = false;
+                });
+            });
+        }
+
+        // ステップ遷移
+        function nextStep() {
+            if (currentStep === 1 && !selectedTemplate) {
+                alert('テンプレートを選択してください');
+                return;
+            }
+
+            if (currentStep === 1) {
+                loadTemplate();
+            }
+
+            currentStep++;
+            updateStepDisplay();
+        }
+
+        function previousStep() {
+            currentStep--;
+            updateStepDisplay();
+        }
+
+        function updateStepDisplay() {
+            // セクションの表示/非表示
+            document.getElementById('section-template').classList.toggle('hidden', currentStep !== 1);
+            document.getElementById('section-rules').classList.toggle('hidden', currentStep !== 2);
+            document.getElementById('section-upload').classList.toggle('hidden', currentStep !== 3);
+
+            // ステップインジケーターの更新
+            for (let i = 1; i <= 3; i++) {
+                const step = document.getElementById(`step${i}`);
+                step.classList.remove('active', 'completed');
+                if (i === currentStep) {
+                    step.classList.add('active');
+                } else if (i < currentStep) {
+                    step.classList.add('completed');
+                }
+            }
+
+            // アニメーション
+            const activeSection = document.querySelector('.section:not(.hidden)');
+            if (activeSection) {
+                activeSection.classList.remove('fade-in');
+                void activeSection.offsetWidth; // リフロー
+                activeSection.classList.add('fade-in');
+            }
+        }
+
+        // テンプレートの読み込み
+        function loadTemplate() {
+            rules = JSON.parse(JSON.stringify(templates[selectedTemplate].rules));
+            renderRules();
+        }
+
+        // ルール一覧の描画
+        function renderRules() {
+            const container = document.getElementById('rules-container');
+            container.innerHTML = '';
+
+            rules.forEach((rule, index) => {
+                const ruleItem = createRuleItem(rule, index);
+                container.appendChild(ruleItem);
+            });
+        }
+
+        // ルールアイテムの作成
+        function createRuleItem(rule, index) {
+            const div = document.createElement('div');
+            div.className = `rule-item ${rule.enabled ? 'enabled' : 'disabled'}`;
+            div.id = `rule-${index}`;
+
+            // 全項目編集可能な詳細設定UI
+            let configHtml = `
+                <div class="config-item">
+                    <label>ルールID</label>
+                    <input type="text" value="${rule.id}" 
+                           onchange="updateRuleConfig(${index}, 'id', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>ルール名</label>
+                    <input type="text" value="${rule.name}" 
+                           onchange="updateRuleConfig(${index}, 'name', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>説明</label>
+                    <textarea rows="2" 
+                              onchange="updateRuleConfig(${index}, 'description', this.value)">${rule.description}</textarea>
+                </div>
+                <div class="config-item">
+                    <label>タイミング</label>
+                    <select onchange="updateRuleConfig(${index}, 'timing', this.value)">
+                        <option value="AFTER_PLAY" ${rule.timing === 'AFTER_PLAY' ? 'selected' : ''}>AFTER_PLAY</option>
+                        <option value="AFTER_CARD_PLAYED" ${rule.timing === 'AFTER_CARD_PLAYED' ? 'selected' : ''}>AFTER_CARD_PLAYED</option>
+                        <option value="ON_CARD_PLAYED" ${rule.timing === 'ON_CARD_PLAYED' ? 'selected' : ''}>ON_CARD_PLAYED</option>
+                        <option value="BEFORE_PLAY" ${rule.timing === 'BEFORE_PLAY' ? 'selected' : ''}>BEFORE_PLAY</option>
+                    </select>
+                </div>
+                <div class="config-item">
+                    <label>優先度</label>
+                    <input type="number" min="0" max="1000" value="${rule.priority}" 
+                           onchange="updateRuleConfig(${index}, 'priority', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>条件タイプ</label>
+                    <select onchange="updateRuleConfig(${index}, 'condition.type', this.value)">
+                        <option value="CardContainsRank" ${rule.condition.type === 'CardContainsRank' ? 'selected' : ''}>CardContainsRank</option>
+                        <option value="CARD_CONTAINS_RANK" ${rule.condition.type === 'CARD_CONTAINS_RANK' ? 'selected' : ''}>CARD_CONTAINS_RANK</option>
+                        <option value="CardCount" ${rule.condition.type === 'CardCount' ? 'selected' : ''}>CardCount</option>
+                        <option value="CARD_COUNT" ${rule.condition.type === 'CARD_COUNT' ? 'selected' : ''}>CARD_COUNT</option>
+                    </select>
+                </div>
+            `;
+            
+            // 条件の詳細設定（カードランク）
+            if (rule.condition.type === 'CardContainsRank' || rule.condition.type === 'CARD_CONTAINS_RANK') {
+                configHtml += `
+                    <div class="config-item">
+                        <label>対象ランク</label>
+                        <select onchange="updateRuleConfig(${index}, 'condition.rank', this.value)">
+                            <option value="3" ${rule.condition.rank == 3 ? 'selected' : ''}>3</option>
+                            <option value="4" ${rule.condition.rank == 4 ? 'selected' : ''}>4</option>
+                            <option value="5" ${rule.condition.rank == 5 ? 'selected' : ''}>5</option>
+                            <option value="6" ${rule.condition.rank == 6 ? 'selected' : ''}>6</option>
+                            <option value="7" ${rule.condition.rank == 7 ? 'selected' : ''}>7</option>
+                            <option value="8" ${rule.condition.rank == 8 ? 'selected' : ''}>8</option>
+                            <option value="9" ${rule.condition.rank == 9 ? 'selected' : ''}>9</option>
+                            <option value="10" ${rule.condition.rank == 10 ? 'selected' : ''}>10</option>
+                            <option value="11" ${rule.condition.rank == 11 ? 'selected' : ''}>J (11)</option>
+                            <option value="12" ${rule.condition.rank == 12 ? 'selected' : ''}>Q (12)</option>
+                            <option value="13" ${rule.condition.rank == 13 ? 'selected' : ''}>K (13)</option>
+                            <option value="1" ${rule.condition.rank == 1 ? 'selected' : ''}>A (1)</option>
+                            <option value="2" ${rule.condition.rank == 2 ? 'selected' : ''}>2</option>
+                            <option value="J" ${rule.condition.rank === 'J' ? 'selected' : ''}>J</option>
+                            <option value="8" ${rule.condition.rank === '8' ? 'selected' : ''}>8</option>
+                            <option value="5" ${rule.condition.rank === '5' ? 'selected' : ''}>5</option>
+                        </select>
+                    </div>
+                `;
+            }
+            
+            // 条件の詳細設定（カード枚数）
+            if (rule.condition.type === 'CardCount' || rule.condition.type === 'CARD_COUNT') {
+                configHtml += `
+                    <div class="config-item">
+                        <label>カード枚数</label>
+                        <input type="number" min="1" max="13" value="${rule.condition.count || 4}" 
+                               onchange="updateRuleConfig(${index}, 'condition.count', this.value)">
+                    </div>
+                    <div class="config-item">
+                        <label>比較演算子</label>
+                        <select onchange="updateRuleConfig(${index}, 'condition.operator', this.value)">
+                            <option value="GREATER_THAN_OR_EQUAL" ${rule.condition.operator === 'GREATER_THAN_OR_EQUAL' ? 'selected' : ''}>以上 (>=)</option>
+                            <option value=">=" ${rule.condition.operator === '>=' ? 'selected' : ''}>以上 (>=)</option>
+                            <option value="EQUAL" ${rule.condition.operator === 'EQUAL' ? 'selected' : ''}>等しい (==)</option>
+                            <option value="GREATER_THAN" ${rule.condition.operator === 'GREATER_THAN' ? 'selected' : ''}>より大きい (>)</option>
+                        </select>
+                    </div>
+                `;
+            }
+            
+            // エフェクトタイプの設定
+            const effectType = rule.effects && rule.effects[0] ? rule.effects[0].type : 'ClearField';
+            configHtml += `
+                <div class="config-item">
+                    <label>エフェクトタイプ</label>
+                    <select onchange="updateRuleConfig(${index}, 'effects.0.type', this.value)">
+                        <option value="ClearField" ${effectType === 'ClearField' ? 'selected' : ''}>ClearField</option>
+                        <option value="CLEAR_FIELD" ${effectType === 'CLEAR_FIELD' ? 'selected' : ''}>CLEAR_FIELD</option>
+                        <option value="Revolution" ${effectType === 'Revolution' ? 'selected' : ''}>Revolution</option>
+                        <option value="REVOLUTION" ${effectType === 'REVOLUTION' ? 'selected' : ''}>REVOLUTION</option>
+                        <option value="JBack" ${effectType === 'JBack' ? 'selected' : ''}>JBack</option>
+                        <option value="J_BACK" ${effectType === 'J_BACK' ? 'selected' : ''}>J_BACK</option>
+                        <option value="SkipNextPlayer" ${effectType === 'SkipNextPlayer' ? 'selected' : ''}>SkipNextPlayer</option>
+                        <option value="SKIP_NEXT_PLAYER" ${effectType === 'SKIP_NEXT_PLAYER' ? 'selected' : ''}>SKIP_NEXT_PLAYER</option>
+                    </select>
+                </div>
+            `;
+            
+            // スキップ人数の設定（SkipNextPlayerの場合）
+            if (effectType === 'SkipNextPlayer' || effectType === 'SKIP_NEXT_PLAYER') {
+                const skipCount = rule.effects && rule.effects[0] && rule.effects[0].skipCount ? rule.effects[0].skipCount : 1;
+                configHtml += `
+                    <div class="config-item">
+                        <label>スキップ人数</label>
+                        <input type="number" min="1" max="4" value="${skipCount}" 
+                               onchange="updateRuleConfig(${index}, 'effects.0.skipCount', this.value)">
+                    </div>
+                `;
+            }
+
+            div.innerHTML = `
+                <div class="rule-header">
+                    <h4>${rule.name}</h4>
+                    <div class="toggle-switch ${rule.enabled ? 'on' : ''}" onclick="toggleRule(${index})">
+                        <div class="slider"></div>
+                    </div>
+                </div>
+                <div class="rule-description">${rule.description}</div>
+                <div class="rule-config">${configHtml}</div>
+            `;
+
+            return div;
+        }
+
+        // ルールの有効/無効切り替え
+        function toggleRule(index) {
+            rules[index].enabled = !rules[index].enabled;
+            const ruleItem = document.getElementById(`rule-${index}`);
+            ruleItem.className = `rule-item ${rules[index].enabled ? 'enabled' : 'disabled'}`;
+            
+            const toggle = ruleItem.querySelector('.toggle-switch');
+            toggle.classList.toggle('on');
+        }
+
+        // ルール設定の更新
+        function updateRuleConfig(index, path, value) {
+            const parts = path.split('.');
+            let target = rules[index];
+            
+            for (let i = 0; i < parts.length - 1; i++) {
+                // 配列アクセスの場合は数値インデックスとして扱う
+                const part = parts[i];
+                if (!isNaN(part)) {
+                    target = target[parseInt(part)];
+                } else {
+                    // オブジェクトが存在しない場合は初期化
+                    if (!target[part]) {
+                        if (!isNaN(parts[i + 1])) {
+                            target[part] = [];
+                        } else {
+                            target[part] = {};
+                        }
+                    }
+                    target = target[part];
+                }
+            }
+            
+            const lastPart = parts[parts.length - 1];
+            // 数値に変換できる場合は数値として、それ以外は文字列として保存
+            if (value === '' || value === null || value === undefined) {
+                target[lastPart] = value;
+            } else if (!isNaN(value) && value.trim() !== '') {
+                target[lastPart] = parseInt(value);
+            } else {
+                target[lastPart] = value;
+            }
+            
+            // ルール名や説明が変更された場合、UIも更新
+            if (path === 'name' || path === 'description') {
+                renderRules();
+            }
+        }
+
+        // JSONプレビュー
+        function previewJson() {
+            const rulesetId = document.getElementById('rulesetId').value.trim();
+            const rulesetName = document.getElementById('rulesetName').value.trim();
+            const rulesetDescription = document.getElementById('rulesetDescription').value.trim();
+
+            if (!rulesetId || !rulesetName) {
+                showStatus('ルールセットIDと名前は必須です', 'error');
+                return;
+            }
+
+            if (!/^[a-z0-9_]+$/.test(rulesetId)) {
+                showStatus('ルールセットIDは半角英小文字、数字、アンダースコアのみ使用できます', 'error');
+                return;
+            }
+
+            const ruleSet = {
+                id: rulesetId,
+                name: rulesetName,
+                description: rulesetDescription || '',
+                rules: rules.map(rule => ({
+                    id: rule.id,
+                    name: rule.name,
+                    description: rule.description,
+                    timing: rule.timing,
+                    condition: rule.condition,
+                    effects: rule.effects,
+                    priority: rule.priority,
+                    enabled: rule.enabled
+                }))
+            };
+
+            const jsonStr = JSON.stringify(ruleSet, null, 2);
+            const preview = document.getElementById('jsonPreview');
+            preview.textContent = jsonStr;
+
+            showStatus('プレビュー生成完了！', 'success');
+        }
+
+        // ルールセットのアップロード
+        async function uploadRuleSet() {
+            const rulesetId = document.getElementById('rulesetId').value.trim();
+            const rulesetName = document.getElementById('rulesetName').value.trim();
+            const rulesetDescription = document.getElementById('rulesetDescription').value.trim();
+
+            if (!rulesetId || !rulesetName) {
+                showStatus('ルールセットIDと名前は必須です', 'error');
+                return;
+            }
+
+            if (!/^[a-z0-9_]+$/.test(rulesetId)) {
+                showStatus('ルールセットIDは半角英小文字、数字、アンダースコアのみ使用できます', 'error');
+                return;
+            }
+
+            const ruleSet = {
+                id: rulesetId,
+                name: rulesetName,
+                description: rulesetDescription || '',
+                rules: rules.map(rule => ({
+                    id: rule.id,
+                    name: rule.name,
+                    description: rule.description,
+                    timing: rule.timing,
+                    condition: rule.condition,
+                    effects: rule.effects,
+                    priority: rule.priority,
+                    enabled: rule.enabled
+                }))
+            };
+
+            const uploadBtn = document.getElementById('uploadBtn');
+            uploadBtn.disabled = true;
+            uploadBtn.textContent = 'アップロード中...';
+
+            try {
+                // サーバーのホストとポートを取得
+                const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
+                const host = window.location.hostname;
+                const port = '8080'; // サーバーのポート
+                const apiUrl = `${protocol}//${host}:${port}/api/rules`;
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(ruleSet)
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    showStatus(`✅ アップロード成功！ルールセット "${result.ruleSet.name}" が登録されました。`, 'success');
+                    
+                    // ローカルストレージに保存
+                    saveToLocalStorage(rulesetId, ruleSet);
+                    
+                    setTimeout(() => {
+                        if (confirm('ゲーム画面に移動しますか？')) {
+                            window.location.href = 'index.html';
+                        }
+                    }, 2000);
+                } else {
+                    const error = await response.json();
+                    showStatus(`❌ アップロード失敗: ${error.message || response.statusText}`, 'error');
+                }
+            } catch (error) {
+                console.error('Upload error:', error);
+                showStatus(`❌ アップロード中にエラーが発生しました: ${error.message}`, 'error');
+            } finally {
+                uploadBtn.disabled = false;
+                uploadBtn.innerHTML = '<span class="icon">☁️</span> アップロード';
+            }
+        }
+
+        // ローカルストレージに保存
+        function saveToLocalStorage(id, ruleSet) {
+            try {
+                const savedRuleSets = JSON.parse(localStorage.getItem('customRuleSets') || '{}');
+                savedRuleSets[id] = ruleSet;
+                localStorage.setItem('customRuleSets', JSON.stringify(savedRuleSets));
+            } catch (error) {
+                console.error('Failed to save to localStorage:', error);
+            }
+        }
+
+        // ステータスメッセージ表示
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('statusMessage');
+            statusDiv.className = `status-message ${type}`;
+            statusDiv.textContent = message;
+            
+            if (type === 'success' || type === 'error') {
+                setTimeout(() => {
+                    statusDiv.className = 'status-message';
+                }, 5000);
+            }
+        }
+    </script>
+</body>
+</html>
