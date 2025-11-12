@@ -376,6 +376,41 @@ public class MessageDto {
         public String getUpdatedBy() { return updatedBy; }
         public void setUpdatedBy(String updatedBy) { this.updatedBy = updatedBy; }
     }
+
+    /**
+     * PLAYER_LEFTメッセージ
+     */
+    public static class PlayerLeftMessage {
+        @JsonProperty("type")
+        private String type = "PLAYER_LEFT";
+
+        @JsonProperty("roomId")
+        private String roomId;
+
+        @JsonProperty("playerId")
+        private String playerId;
+
+        @JsonProperty("message")
+        private String message;
+
+        public PlayerLeftMessage() {
+        }
+
+        public PlayerLeftMessage(String roomId, String playerId, String message) {
+            this.roomId = roomId;
+            this.playerId = playerId;
+            this.message = message;
+        }
+
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        public String getRoomId() { return roomId; }
+        public void setRoomId(String roomId) { this.roomId = roomId; }
+        public String getPlayerId() { return playerId; }
+        public void setPlayerId(String playerId) { this.playerId = playerId; }
+        public String getMessage() { return message; }
+        public void setMessage(String message) { this.message = message; }
+    }
     
     /**
      * 汎用SUCCESSメッセージ
