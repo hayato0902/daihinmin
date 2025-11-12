@@ -1,39 +1,152 @@
 package com.tus.daihinmin.rules;
 
+import com.tus.daihinmin.engine.Card;
+import com.tus.daihinmin.engine.Move;
+import com.tus.daihinmin.rules.context.RuleContext;
+import com.tus.daihinmin.rules.effect.Effect;
+import com.tus.daihinmin.rules.model.Rule;
+import com.tus.daihinmin.rules.model.RuleSet;
+import com.tus.daihinmin.rules.timing.RuleTiming;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
  * ルールエンジン
- * ルールDSL（条件×効果）評価を担当
+ * ルールの評価と効果の適用を担当
  */
 @Component
 public class RuleEngine {
     
+    private static final Logger logger = LoggerFactory.getLogger(RuleEngine.class);
+    
     /**
-     * ルールを評価
+     * 指定されたタイミングでルールを評価し、適用する
+     * 
+     * @param timing ルールのタイミング
+     * @param context ルールコンテキスト
+     * @param ruleSet 適用するルールセット
+     * @return 評価結果
      */
-    public RuleEvaluationResult evaluateRules(String trigger, RuleContext context) {
-        // TODO: 実装
-        // 現在は仮実装
-        return new RuleEvaluationResult(false, null);
+    public RuleEvaluationResult evaluateRules(RuleTiming timing, RuleContext context, RuleSet ruleSet) {
+        if (ruleSet == null) {
+            logger.warn("RuleSet is null, skipping rule evaluation");
+            return new RuleEvaluationResult(false, new ArrayList<>());
+        }
+        
+        List<Rule> applicableRules = ruleSet.getRulesByTiming(timing);
+        List<String> triggeredRuleIds = new ArrayList<>();
+        boolean anyTriggered = false;
+        
+        logger.debug("Evaluating {} rules for timing: {}", applicableRules.size(), timing);
+        
+        for (Rule rule : applicableRules) {
+            if (!rule.isEnabled()) {
+                continue;
+            }
+            
+            try {
+                // 条件を評価
+                boolean conditionMet = rule.getCondition().evaluate(context);
+                
+                if (conditionMet) {
+                    logger.info("Rule triggered: {} ({})", rule.getName(), rule.getId());
+                    
+                    // 効果を適用
+                    for (Effect effect : rule.getEffects()) {
+                        logger.debug("Applying effect: {}", effect.getType());
+                        effect.apply(context);
+                    }
+                    
+                    triggeredRuleIds.add(rule.getId());
+                    anyTriggered = true;
+                }
+            } catch (Exception e) {
+                logger.error("Error evaluating rule: " + rule.getId(), e);
+                // エラーが発生してもルール評価を継続
+            }
+        }
+        
+        return new RuleEvaluationResult(anyTriggered, triggeredRuleIds);
     }
     
     /**
-     * ルール条件をチェック
+     * 単一のルールを評価する
+     * 
+     * @param rule 評価するルール
+     * @param context ルールコンテキスト
+     * @return ルールが発動した場合true
      */
-    public boolean evaluateCondition(Map<String, Object> condition, RuleContext context) {
-        // TODO: 実装
+    public boolean evaluateRule(Rule rule, RuleContext context) {
+        if (rule == null || !rule.isEnabled()) {
+            return false;
+        }
+        
+        try {
+            boolean conditionMet = rule.getCondition().evaluate(context);
+            
+            if (conditionMet) {
+                logger.info("Rule triggered: {} ({})", rule.getName(), rule.getId());
+                
+                for (Effect effect : rule.getEffects()) {
+                    effect.apply(context);
+                }
+                
+                return true;
+            }
+        } catch (Exception e) {
+            logger.error("Error evaluating rule: " + rule.getId(), e);
+        }
+        
         return false;
     }
     
     /**
-     * ルール効果を適用
+     * RuleContextを作成するヘルパーメソッド
+     * 
+     * @param playerId プレイヤーID
+     * @param playedCards 出されたカード
+     * @param currentMove 現在の手
+     * @param lastMove 直前の手
+     * @param lastPlayerId 直前のプレイヤーID
+     * @param playerHands 全プレイヤーの手札
+     * @param activePlayers アクティブなプレイヤーリスト
+     * @param consecutivePasses 連続パス数
+     * @param revolutionActive 革命状態
+     * @param jBackActive Jバック状態
+     * @param sequenceActive シーケンス状態
+     * @return 生成されたRuleContext
      */
-    public void applyEffect(Map<String, Object> effect, RuleContext context) {
-        // TODO: 実装
+    public static RuleContext createContext(
+            String playerId,
+            List<Card> playedCards,
+            Move currentMove,
+            Move lastMove,
+            String lastPlayerId,
+            Map<String, List<Card>> playerHands,
+            List<String> activePlayers,
+            int consecutivePasses,
+            boolean revolutionActive,
+            boolean jBackActive,
+            boolean sequenceActive) {
+        
+        return new RuleContext.Builder()
+                .playerId(playerId)
+                .playedCards(playedCards)
+                .currentMove(currentMove)
+                .lastMove(lastMove)
+                .lastPlayerId(lastPlayerId)
+                .playerHands(playerHands)
+                .activePlayers(activePlayers)
+                .consecutivePasses(consecutivePasses)
+                .revolutionActive(revolutionActive)
+                .jBackActive(jBackActive)
+                .sequenceActive(sequenceActive)
+                .build();
     }
     
     /**
@@ -41,64 +154,47 @@ public class RuleEngine {
      */
     public static class RuleEvaluationResult {
         private final boolean triggered;
-        private final String ruleId;
+        private final List<String> triggeredRuleIds;
         
-        public RuleEvaluationResult(boolean triggered, String ruleId) {
+        public RuleEvaluationResult(boolean triggered, List<String> triggeredRuleIds) {
             this.triggered = triggered;
-            this.ruleId = ruleId;
+            this.triggeredRuleIds = new ArrayList<>(triggeredRuleIds);
         }
         
-        public boolean isTriggered() { return triggered; }
-        public String getRuleId() { return ruleId; }
-    }
-    
-    /**
-     * ルール評価コンテキスト
-     */
-    public static class RuleContext {
-        private final String playerId;
-        private final String move;
-        private final List<String> cardsInPlay;
-        private boolean revolutionActive;
-        
-        public RuleContext(String playerId, String move, List<String> cardsInPlay) {
-            this.playerId = playerId;
-            this.move = move;
-            this.cardsInPlay = cardsInPlay;
+        /**
+         * いずれかのルールが発動したか
+         */
+        public boolean isTriggered() {
+            return triggered;
         }
         
-        // Getters and Setters
-        public String getPlayerId() { return playerId; }
-        public String getMove() { return move; }
-        public List<String> getCardsInPlay() { return cardsInPlay; }
-        public boolean isRevolutionActive() { return revolutionActive; }
-        public void setRevolutionActive(boolean revolutionActive) { this.revolutionActive = revolutionActive; }
-    }
-    
-    /**
-     * ルール定義
-     */
-    public static class Rule {
-        private final String id;
-        private final String name;
-        private final String trigger;
-        private final Map<String, Object> condition;
-        private final List<Map<String, Object>> effects;
-        
-        public Rule(String id, String name, String trigger, 
-                   Map<String, Object> condition, List<Map<String, Object>> effects) {
-            this.id = id;
-            this.name = name;
-            this.trigger = trigger;
-            this.condition = condition;
-            this.effects = effects;
+        /**
+         * 発動したルールのIDリスト
+         */
+        public List<String> getTriggeredRuleIds() {
+            return new ArrayList<>(triggeredRuleIds);
         }
         
-        // Getters
-        public String getId() { return id; }
-        public String getName() { return name; }
-        public String getTrigger() { return trigger; }
-        public Map<String, Object> getCondition() { return condition; }
-        public List<Map<String, Object>> getEffects() { return effects; }
+        /**
+         * 特定のルールが発動したか確認
+         */
+        public boolean hasTriggeredRule(String ruleId) {
+            return triggeredRuleIds.contains(ruleId);
+        }
+        
+        /**
+         * 発動したルールの数
+         */
+        public int getTriggeredRuleCount() {
+            return triggeredRuleIds.size();
+        }
+        
+        @Override
+        public String toString() {
+            return "RuleEvaluationResult{" +
+                    "triggered=" + triggered +
+                    ", triggeredRuleIds=" + triggeredRuleIds +
+                    '}';
+        }
     }
 }

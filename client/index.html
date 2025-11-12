@@ -68,6 +68,25 @@
       #autoPlayBtn.active:hover {
         background: #c82333 !important;
       }
+      #setupDefaultRulesBtn {
+        background: #17a2b8;
+      }
+      #setupDefaultRulesBtn:hover {
+        background: #138496;
+      }
+      #setupDefaultRulesBtn:disabled {
+        background: #6c757d;
+      }
+      #ruleSetupStatus {
+        margin: 5px 0;
+        font-size: 0.9em;
+        min-height: 20px;
+        line-height: 1.4;
+      }
+      @keyframes pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.05); box-shadow: 0 0 10px rgba(40, 167, 69, 0.5); }
+      }
       input {
         padding: 8px;
         border: 1px solid #ddd;
@@ -169,7 +188,7 @@
   </head>
   <body>
     <div class="container">
-      <h1>大富豪ゲームv1 - WebSocketクライアント</h1>
+      <h1>大富豪</h1>
 
       <div class="status">
         <strong>接続状態:</strong>
@@ -199,17 +218,29 @@
             type="text"
             id="roomIdInput"
             placeholder="部屋ID（空白で自動生成）"
+            value="id"
           />
           
           <h3>部屋作成</h3>
           <div>
             <input
-              type="value"
+              type="number"
               id="playerCount"
               placeholder="プレイ人数"
+              min="2"
+              max="5"
+              value="2"
             />
+            <select id="ruleSetSelect" style="width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ccc; border-radius: 4px;">
+              <option value="default">デフォルトルール</option>
+              <option value="beginner_mode">初心者モード</option>
+              <option value="advanced_rules">上級ルール</option>
+            </select>
             <button id="createRoomBtn" onclick="createRoom()" disabled>
               部屋を作成
+            </button>
+            <button onclick="window.location.href='rule-creator.html'" style="margin-top: 5px; width: 100%; padding: 10px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer;">
+              🎨 カスタムルールを作成
             </button>
           </div>
 
@@ -218,6 +249,26 @@
             <button id="enterRoomBtn" onclick="enterRoom()" disabled>
               部屋に参加
             </button>
+          </div>
+
+          <h3>ルール設定</h3>
+          <div style="background: #f8f9fa; padding: 10px; border-radius: 4px; margin: 5px 0;">
+            <p style="margin: 0 0 8px 0; font-size: 0.85em; color: #555;">
+              基本ルールは自動的にサーバに登録されています
+            </p>
+            <button id="setupDefaultRulesBtn" onclick="setupDefaultRules()" disabled>
+              🔄 基本ルールを再登録
+            </button>
+            <div id="ruleSetupStatus" style="margin: 8px 0 0 0; font-size: 0.9em; min-height: 20px;"></div>
+            <div id="ruleSetupDetails" style="margin: 8px 0 0 0; font-size: 0.8em; color: #666; display: none;">
+              <strong>利用可能なルール:</strong>
+              <ul style="margin: 5px 0; padding-left: 20px;">
+                <li>8切り - 8が出たら場を流す</li>
+                <li>革命 - 4枚以上で強弱逆転</li>
+                <li>Jバック - Jで一時的に逆転</li>
+                <li>5飛び - 5で次の人をスキップ</li>
+              </ul>
+            </div>
           </div>
 
           <h3>ゲーム開始</h3>
@@ -267,11 +318,6 @@
           <div id="handContainer" style="margin-bottom: 20px;">
             <!-- 手札がここに表示されます -->
           </div>
-          
-          <!-- 旧形式のゲーム状態表示（下位互換用） -->
-          <div id="gameState" style="display:none;">
-            <p>ゲームが開始されていません</p>
-          </div>
         </div>
 
         <div class="players">
@@ -311,8 +357,6 @@
       let currentRoomId = null;
       let resumeToken = sessionStorage.getItem("resumeToken");
       let myHand = [];
-      let lastMove = null;
-      let lastMovePlayer = null;
       let roomPlayers = {};
       let playerNames = {};
       let currentPlayerName = null;
@@ -361,20 +405,6 @@
        */
       function isRedCard(suit) {
         return suit === 'H' || suit === 'D';
-      }
-
-      /**
-       * moveからプレフィックス（SINGLE:, PAIR:等）を除去
-       * @param {string} move - move文字列 (例: "SINGLE:7H", "PAIR:8S,8D")
-       * @returns {string} カード部分のみの文字列
-       */
-      function removeMovePrefix(move) {
-        if (!move) return move;
-        // コロンが含まれている場合はコロン以降を返す
-        if (move.includes(':')) {
-          return move.split(':')[1];
-        }
-        return move;
       }
 
       // ========== コンポーネント関数 ==========
@@ -482,9 +512,10 @@
 
       /**
        * FieldComponent: 場のカードを表示
-       * @param {Object} fieldInfo - 場の情報オブジェクト（JSON形式）またはnull
+       * @param {Object|Array|null} fieldInfo - 場の情報
+       * @param {string|null} message - メッセージ（任意）
        */
-      function renderField(fieldInfo) {
+      function renderField(fieldInfo, message = null) {
         const container = document.getElementById('fieldContainer');
         if (!container) return;
 
@@ -499,12 +530,16 @@
         container.style.borderRadius = '1.5rem';
         container.style.marginLeft = '-15px';
 
-        if (fieldInfo && fieldInfo.cards && fieldInfo.cards.length > 0) {
+        const cards = Array.isArray(fieldInfo)
+          ? fieldInfo
+          : (fieldInfo && Array.isArray(fieldInfo.cards) ? fieldInfo.cards : []);
+
+        if (cards.length > 0) {
           // カードがある場合
           const cardsWrapper = document.createElement('div');
           cardsWrapper.className = 'flex';
           
-          fieldInfo.cards.forEach((card, index) => {
+          cards.forEach((card, index) => {
             const cardWrapper = document.createElement('div');
             cardWrapper.className = index === 0 ? '' : '-ml-12';
             
@@ -519,7 +554,11 @@
           const messageDiv = document.createElement('div');
           messageDiv.className = 'text-2xl font-semibold opacity-80';
           messageDiv.style.color = '#bbf7d0';
-          messageDiv.textContent = '場は空です';
+          const fallbackMessage =
+            message ||
+            (fieldInfo && fieldInfo.message) ||
+            '場は空です';
+          messageDiv.textContent = fallbackMessage;
           container.appendChild(messageDiv);
         }
       }
@@ -657,23 +696,24 @@
 
       /**
        * ゲーム効果を表示
-       * @param {string} containerId - ゲーム効果を表示するコンテナのID
+       * @param {Object} status - 表示するゲームステータス（省略時は最新状態）
+       * @param {string} containerId - コンテナID
        */
-      function renderGameEffects(containerId = 'gameEffectsContainer') {
+      function renderGameEffects(status = gameStatus, containerId = 'gameEffectsContainer') {
         const container = document.getElementById(containerId);
         if (!container) return;
 
         container.innerHTML = '';
         
         // 効果が何もない場合は何も表示しない
-        if (!gameStatus.revolution && !gameStatus.jback && !gameStatus.sequence) {
+        if (!status || (!status.revolution && !status.jback && !status.sequence)) {
           return;
         }
 
         container.style.cssText = 'display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 20px;';
 
         // 革命
-        if (gameStatus.revolution) {
+        if (status.revolution) {
           const revDiv = document.createElement('div');
           revDiv.style.cssText = `
             background: linear-gradient(135deg, #ff0000, #ff6b6b);
@@ -690,7 +730,7 @@
         }
 
         // Jバック
-        if (gameStatus.jback) {
+        if (status.jback) {
           const jbackDiv = document.createElement('div');
           jbackDiv.style.cssText = `
             background: linear-gradient(135deg, #0066ff, #6bb6ff);
@@ -706,7 +746,7 @@
         }
 
         // 階段（シーケンス）
-        if (gameStatus.sequence) {
+        if (status.sequence) {
           const seqDiv = document.createElement('div');
           seqDiv.style.cssText = `
             background: linear-gradient(135deg, #00aa00, #66ff66);
@@ -766,6 +806,21 @@
           ws.onopen = function () {
             log("WebSocket接続が確立されました", "connected");
             updateConnectionStatus(true);
+            
+            // 基本ルールセットはサーバ側で自動的にロード済み
+            const statusElement = document.getElementById('ruleSetupStatus');
+            statusElement.innerHTML = '✅ <strong>基本ルールが使用可能です</strong><br><small>デフォルト、初心者、上級ルールがサーバに登録されています</small>';
+            statusElement.style.color = '#28a745';
+            
+            // 詳細を表示
+            const detailsElement = document.getElementById('ruleSetupDetails');
+            detailsElement.style.display = 'block';
+            
+            // ルール設定ボタンを有効化（カスタムルール追加用）
+            document.getElementById("setupDefaultRulesBtn").disabled = false;
+            
+            // カスタムルールセットを読み込み
+            updateRuleSetSelect();
 
             // HELLO送信（JSON形式）
             const helloMsg = {
@@ -788,6 +843,7 @@
           ws.onclose = function () {
             log("WebSocket接続が閉じられました", "disconnected");
             updateConnectionStatus(false);
+            document.getElementById("setupDefaultRulesBtn").disabled = true;
           };
 
           ws.onerror = function (error) {
@@ -801,396 +857,19 @@
       function disconnect() {
         if (ws) {
           ws.close();
-          ws = null;
+          updateConnectionStatus(false);
         }
+        document.getElementById("setupDefaultRulesBtn").disabled = true;
+        document.getElementById('ruleSetupStatus').textContent = '';
       }
 
       function handleMessage(message) {
-        // JSON形式かどうかを判定
-        if (message.trim().startsWith('{')) {
-          try {
-            const jsonData = JSON.parse(message);
-            handleJsonMessage(jsonData);
-            return;
-          } catch (e) {
-            // JSONパースエラーの場合は従来の処理を続行
-            console.error('JSON parse error:', e);
-          }
-        }
-        
-        const params = parseMessage(message);
-        const type = params.type;
-
-        switch (type) {
-          case "WELCOME":
-            playerId = params.playerId;
-            resumeToken = params.resumeToken;
-            sessionStorage.setItem("resumeToken", resumeToken);
-            document.getElementById("playerId").textContent = playerId;
-            log(`プレイヤーID取得: ${playerId} (resumeToken: ${resumeToken})`);
-            break;
-
-          case "ROOM_CREATED":
-            currentRoomId = params.roomId;
-            document.getElementById("roomId").textContent = currentRoomId;
-            document.getElementById("startGameBtn").disabled = false;
-            log(`部屋作成: ${currentRoomId}`);
-            break;
-
-          case "JOINED":
-            currentRoomId = params.roomId;
-            document.getElementById("roomId").textContent = currentRoomId;
-            document.getElementById("startGameBtn").disabled = false;
-            log(`部屋参加: ${currentRoomId}`);
-            break;
-
-          case "GAME_STARTED":
-            // ゲーム開始時にフラグをリセット
-            gameFinished = false;
-
-            document.getElementById("playBtn").disabled = false;
-            document.getElementById("passBtn").disabled = false;
-            document.getElementById("autoPlayBtn").disabled = false;
-
-            if (params.hand) {
-              myHand = params.hand.split(",");
-              selectedCards = []; // 選択カードをクリア
-              
-              // 自分の残りカード数を初期化
-              if (playerId) {
-                playerCardsCount[playerId] = myHand.length;
-              }
-              
-              // 他のプレイヤーの初期カード枚数を設定
-              if (params.playerCardCounts) {
-                // サーバーから全プレイヤーのカード枚数を受け取る場合
-                const counts = params.playerCardCounts.split(",");
-                counts.forEach((item) => {
-                  const [pId, count] = item.split(":");
-                  if (pId && count) {
-                    playerCardsCount[pId] = parseInt(count);
-                  }
-                });
-              } else if (params.totalPlayers) {
-                // サーバーから総プレイヤー数を受け取る場合（全員同じ枚数）
-                const initialCardCount = 52 / parseInt(params.totalPlayers);
-                Object.keys(roomPlayers).forEach((pid) => {
-                  if (!playerCardsCount[pid]) {
-                    playerCardsCount[pid] = initialCardCount;
-                  }
-                });
-              }
-              
-              // プレイヤー名情報を設定
-              if (params.currentPlayerName) {
-                playerNames[params.currentPlayer] = params.currentPlayerName;
-                currentPlayerName = params.currentPlayerName;
-              }
-
-              // ゲーム状態を初期化
-              if (params.revolution !== undefined) {
-                gameStatus.revolution = params.revolution === "true";
-              }
-              if (params.jback !== undefined) {
-                gameStatus.jback = params.jback === "true";
-              }
-              if (params.sequence !== undefined) {
-                gameStatus.sequence = params.sequence === "true";
-              }
-
-              // コンポーネントを描画
-              renderHand();
-              renderField([], "ゲーム開始！");
-              renderPlayersInfo();
-              renderGameEffects(); // ゲーム効果を表示
-              
-              updateGameState(params.currentPlayer);
-            }
-            log("ゲーム開始!");
-            break;
-
-          case "START_REQUESTED":
-            log(
-              `${params.playerId} がゲーム開始を要求 (${params.count}/${params.total})`,
-            );
-            break;
-
-          case "START_ACKNOWLEDGED":
-            log(`ゲーム開始要求受理 (${params.count}/${params.total})`);
-            break;
-
-          case "MOVE_PLAYED":
-            console.log("MOVE_PLAYEDメッセージ受信:", params);
-            
-            // ゲーム終了後はMOVE_PLAYEDを無視
-            if (gameFinished) {
-              console.log("ゲーム終了済みのため、MOVE_PLAYEDをスキップ");
-              break;
-            }
-
-            const byName = params.byName || params.by;
-            log(`${byName} が ${params.move} をプレイ`);
-
-            // 現在のプレイヤー名を更新
-            if (params.currentPlayerName) {
-              currentPlayerName = params.currentPlayerName;
-            }
-
-            // PASSの場合は場のカードを更新しない
-            if (params.move !== "PASS") {
-              lastMove = params.move;
-              lastMovePlayer = params.by;
-              
-              // プレフィックスを除去してカードのみ取得
-              const cardsOnly = removeMovePrefix(params.move);
-              // 場のカードを表示（カンマ区切りで配列化）
-              const fieldCards = cardsOnly.split(',');
-              renderField(fieldCards, `${byName} のプレイ`);
-            } else {
-              // PASSの場合は場はそのまま
-              if (lastMove) {
-                const cardsOnly = removeMovePrefix(lastMove);
-                const fieldCards = cardsOnly.split(',');
-                renderField(fieldCards, `${byName} がパス`);
-              } else {
-                renderField([], `${byName} がパス`);
-              }
-            }
-
-            // プレイヤー名情報を更新
-            if (params.byName) {
-              playerNames[params.by] = params.byName;
-            }
-            if (params.currentPlayerName) {
-              playerNames[params.currentPlayer] = params.currentPlayerName;
-            }
-
-            // ゲーム状態情報を更新
-            if (
-              params.gameStatus ||
-              params.revolution !== undefined ||
-              params.jback !== undefined ||
-              params.sequence !== undefined
-            ) {
-              console.log("gameStatus関連パラメータ:", {
-                gameStatus: params.gameStatus,
-                revolution: params.revolution,
-                jback: params.jback,
-                sequence: params.sequence,
-              });
-
-              if (params.revolution !== undefined) {
-                gameStatus.revolution = params.revolution === "true";
-              }
-              if (params.jback !== undefined) {
-                gameStatus.jback = params.jback === "true";
-              }
-              if (params.sequence !== undefined) {
-                gameStatus.sequence = params.sequence === "true";
-              }
-
-              console.log("更新後のgameStatus:", JSON.stringify(gameStatus));
-            } else {
-              console.log("gameStatusがありません！");
-            }
-
-            // 自分がカードを出した場合は手札を更新
-            if (params.by === playerId && params.move !== "PASS") {
-              updateMyHand(params.move);
-              selectedCards = []; // 選択をクリア
-              // 自分の残りカード数を更新
-              playerCardsCount[playerId] = myHand.length;
-              renderHand(); // 手札を再描画
-            }
-
-            // プレイヤー情報を更新
-            renderPlayersInfo();
-            renderGameEffects(); // ゲーム効果を更新
-            
-            updateGameState(params.currentPlayer);
-            break;
-
-          case "CARDS_REMAINING":
-            log(`${params.playerId} の残り手札: ${params.count}枚`);
-            // 残りカード数を保存
-            if (params.playerId && params.count !== undefined) {
-              playerCardsCount[params.playerId] = parseInt(params.count);
-              // プレイヤー情報を更新
-              renderPlayersInfo();
-            }
-            break;
-
-          case "PLAYER_JOINED":
-            // プレイヤーが部屋に参加した時の情報を更新
-            if (params.playerId && params.seat) {
-              const playerName =
-                params.playerName || params.name || params.playerId;
-              roomPlayers[params.playerId] = {
-                seat: params.seat,
-                name: playerName,
-              };
-              playerNames[params.playerId] = playerName;
-              updatePlayersDisplay();
-              renderPlayersInfo(); // コンポーネント更新
-            }
-            break;
-
-          case "MOVE_ACCEPTED":
-            log(`手が受理されました: ${params.by} - ${params.move}`);
-            break;
-
-          case "EVENT":
-            log(`イベント: ${params.type} - ${params.reason || ""}`);
-            break;
-
-          case "ERROR":
-            log(`エラー: ${params.code} - ${params.msg}`, "error");
-            break;
-
-          case "PONG":
-            log("ハートビート応答受信");
-            break;
-
-          case "PLAYER_ACTION":
-            // プレイヤーの行動情報を更新
-            if (params.playerId && params.action) {
-              playerActions[params.playerId] = {
-                name: params.playerName || params.playerId,
-                action: params.action,
-              };
-              updatePlayersDisplay();
-            }
-            break;
-
-          case "AUTO_PLAY_ENABLED":
-            console.log("Received AUTO_PLAY_ENABLED");
-            isAutoPlay = true;
-            updateAutoPlayButton();
-            log("自動プレイが有効になりました");
-            break;
-
-          case "AUTO_PLAY_DISABLED":
-            console.log("Received AUTO_PLAY_DISABLED");
-            isAutoPlay = false;
-            updateAutoPlayButton();
-            log("自動プレイが無効になりました");
-            break;
-
-          case "FIELD_CLEARED":
-            // ゲーム終了後はFIELD_CLEAREDを無視
-            if (gameFinished) {
-              console.log("ゲーム終了済みのため、FIELD_CLEAREDをスキップ");
-              break;
-            }
-
-            // 場がクリアされた場合はlastMoveをクリア
-            lastMove = null;
-            lastMovePlayer = null;
-            log("場が流れました");
-            renderField([], "場が流れました"); // 場を空にする
-            updateGameState(null);
-            break;
-
-          case "SPECIAL_EFFECT":
-            // ゲーム終了後は特別効果を処理しない
-            if (gameFinished) {
-              console.log("ゲーム終了済みのため、SPECIAL_EFFECTをスキップ");
-              break;
-            }
-
-            // 特別な効果の表示
-            console.log("特別な効果を受信:", params);
-            console.log(
-              "受信したeffect:",
-              params.effect,
-              "active:",
-              params.active,
-            );
-            const effect = params.effect.trim().toUpperCase();
-            switch (effect) {
-              case "JBACK":
-                const jbackActive = params.active === "true";
-                gameStatus.jback = jbackActive;
-                const jbackStatus = jbackActive ? "発動" : "解除";
-                console.log("Jバック状態を更新:", jbackActive);
-                log(
-                  `Jバック効果が${jbackStatus}されました！`,
-                  "special-effect",
-                );
-                break;
-              case "EIGHT_CUT":
-                log("8切りが発動しました！", "special-effect");
-                break;
-              case "FIVE_SKIP":
-                console.log("FIVE_SKIP params:", params); // ← ここで確認
-                const skipCount = parseInt(params.count, 10);
-                console.log("5スキップ効果を受信:", skipCount);
-                log(`5スキップ効果が発動！${skipCount}人スキップされます。`, "special-effect");
-                break;
-              case "REVOLUTION":
-                const revActive = params.active === "true";
-                gameStatus.revolution = revActive;
-                const revStatus = revActive ? "発動" : "解除";
-                console.log("革命状態を更新:", revActive);
-                log(`革命が${revStatus}されました！`, "special-effect");
-                break;
-            }
-            // 効果の変更後にゲーム状態を更新
-            console.log("ゲーム状態を更新中:", gameStatus);
-            renderGameEffects(); // ゲーム効果を更新
-            updateGameState(currentPlayerName);
-            break;
-
-          case "PLAYER_FINISHED":
-            // プレイヤーの順位表示
-            console.log("プレイヤー終了を受信:", params);
-            console.log(
-              "プレイヤー:",
-              params.playerName || params.playerId,
-              "順位:",
-              params.rank,
-            );
-            const finishedPlayerName = params.playerName || params.playerId;
-            log(
-              `${finishedPlayerName} が ${params.rank}位でゴールしました！`,
-              "player-finished",
-            );
-            break;
-
-          case "GAME_FINISHED":
-            // ゲーム終了の表示
-            console.log("ゲーム終了を受信");
-            log("ゲーム終了！", "game-finished");
-            gameFinished = true; // ゲーム終了フラグを設定
-            document.getElementById("playBtn").disabled = true;
-            document.getElementById("passBtn").disabled = true;
-            document.getElementById("autoPlayBtn").disabled = true;
-            break;
-
-          case "FINAL_RANKINGS":
-            // 最終順位の表示
-            console.log("FINAL_RANKINGS処理開始");
-            console.log("最終順位を受信:", params);
-            console.log("params.rankings:", params.rankings);
-
-            if (params.rankings) {
-              try {
-                const rankingsText = parseRankings(params.rankings);
-                console.log("parseRankings結果:", rankingsText);
-                log(`最終順位: ${rankingsText}`, "final-rankings");
-
-                // ゲーム盤面に順位を表示
-                console.log("displayFinalRankings呼び出し");
-                displayFinalRankings(params.rankings);
-                console.log("displayFinalRankings完了");
-              } catch (error) {
-                console.error("FINAL_RANKINGS処理エラー:", error);
-                log(`順位表示エラー: ${error.message}`, "error");
-              }
-            } else {
-              console.warn("params.rankingsが存在しません");
-            }
-            break;
+        try {
+          const jsonData = JSON.parse(message);
+          handleJsonMessage(jsonData);
+        } catch (error) {
+          console.error('Unexpected non-JSON message:', message, error);
+          log('未対応のメッセージを受信しました', 'error');
         }
       }
 
@@ -1253,6 +932,17 @@
         if (data.message) {
           log(data.message);
         }
+        
+        // 部屋作成者を自分として登録
+        if (playerId) {
+          roomPlayers[playerId] = {
+            name: document.getElementById("playerName").value || "Player",
+            seat: 0
+          };
+          playerNames[playerId] = roomPlayers[playerId].name;
+          updatePlayersDisplay();
+          renderPlayersInfo();
+        }
       }
       
       /**
@@ -1266,15 +956,33 @@
         
         // プレイヤー情報を更新
         if (data.players && data.players.length > 0) {
-          roomPlayers = {};
-          data.players.forEach(player => {
+          // 複数のプレイヤー情報がある場合は全体を更新（自分が参加した時）
+          // 1人だけの場合は追加更新（他のプレイヤーが参加した時）
+          if (data.players.length === 1 && Object.keys(roomPlayers).length > 0) {
+            // 既存のプレイヤーリストに新しいプレイヤーを追加
+            const player = data.players[0];
             roomPlayers[player.playerId] = {
               name: player.playerName,
               seat: player.seat
             };
             playerNames[player.playerId] = player.playerName;
-          });
-          log(`参加プレイヤー: ${data.players.length}人`);
+            log(`新しいプレイヤーが参加: ${player.playerName}`);
+          } else {
+            // 全プレイヤーリストで上書き
+            roomPlayers = {};
+            data.players.forEach(player => {
+              roomPlayers[player.playerId] = {
+                name: player.playerName,
+                seat: player.seat
+              };
+              playerNames[player.playerId] = player.playerName;
+            });
+            log(`参加プレイヤー: ${data.players.length}人`);
+          }
+          
+          // プレイヤー表示を更新
+          updatePlayersDisplay();
+          renderPlayersInfo();
         }
         
         if (data.message) {
@@ -1322,8 +1030,6 @@
         renderHand();
         
         // 場を初期化
-        lastMove = [];
-        lastMovePlayer = null;
         renderField(null);
         
         // ゲームステータスを初期化（毎回リセット）
@@ -1339,12 +1045,33 @@
           enableFiveSkip: false,
         };
 
-        if (data.rule) {
-          gameStatus.eightCut = data.rule.enableEightCut === true;
+        // RuleSetからルールを抽出（優先）
+        if (data.ruleSet && data.ruleSet.rules) {
+          data.ruleSet.rules.forEach(rule => {
+            if (!rule.enabled) return;
+            
+            // ルール名に基づいて設定
+            if (rule.name === "8切り" || rule.id === "eight-cut") {
+              gameStatus.enableEightCut = true;
+            } else if (rule.name === "革命" || rule.id === "revolution") {
+              gameStatus.enableRevolution = true;
+            } else if (rule.name === "Jバック" || rule.id === "j-back") {
+              gameStatus.enableJBack = true;
+            } else if (rule.name === "5スキップ" || rule.id === "five-skip") {
+              gameStatus.enableFiveSkip = true;
+            }
+          });
+          log("RuleSetが適用されました: " + data.ruleSet.name);
+        } else if (data.rule) {
+          // 旧システムのGameRuleを使用（後方互換性）
+          gameStatus.enableEightCut = data.rule.enableEightCut === true;
           gameStatus.enableRevolution = data.rule.enableRevolution === true;
           gameStatus.enableJBack = data.rule.enableJBack === true;
           gameStatus.enableSequence = data.rule.enableSequence === true;
           gameStatus.enableFiveSkip = data.rule.enableFiveSkip === true;
+          log("GameRuleが適用されました（旧システム）");
+        } else {
+          log("警告: ルールが設定されていません");
         }
       const ruleLabels = {
           revolution: "革命中",
@@ -1401,13 +1128,9 @@
         
         // 場の情報を更新
         if (state.field && state.field.cards && state.field.cards.length > 0) {
-          lastMove = state.field.cards;
-          lastMovePlayer = state.field.playerId;
           renderField(state.field);
           log(`${state.field.playerName} が ${state.field.cards.join(', ')} を出しました`);
         } else {
-          lastMove = [];
-          lastMovePlayer = null;
           renderField(null);
         }
         
@@ -1497,80 +1220,36 @@
         }
       }
 
-      function parseMessage(message) {
-        const params = {};
-
-        console.log("parseMessage: 受信メッセージ:", message);
-
-        // typeを先に抽出
-        const typeMatch = message.match(/type=(\S+)/);
-        if (typeMatch) {
-          params.type = typeMatch[1];
-        }
-
-        // rankings=の場合は特別処理
-        const rankingsIndex = message.indexOf("rankings=");
-        if (rankingsIndex !== -1) {
-          params.rankings = message
-            .substring(rankingsIndex + "rankings=".length)
-            .trim();
-          console.log("パースされたrankings:", params.rankings);
-        }
-
-        // 通常のパラメータ（空白区切り）
-        const parts = message.trim().split(/\s+/);
-
-        for (const part of parts) {
-          const equalIndex = part.indexOf("=");
-          if (equalIndex > 0) {
-            const key = part.substring(0, equalIndex);
-            let value = part.substring(equalIndex + 1);
-
-            // rankingsは既に処理済み
-            if (key === "rankings") {
-              continue;
-            }
-
-            // クォートを除去
-            if (value.startsWith('"') && value.endsWith('"')) {
-              value = value.slice(1, -1);
-            }
-            params[key] = value;
-          }
-        }
-
-        console.log("parseMessage結果:", params);
-        return params;
-      }
 
       function enterRoom() {
         const roomId = document.getElementById("roomIdInput").value.trim();
         const playerName =
           document.getElementById("playerName").value || "Player";
+        const ruleSetId = document.getElementById("ruleSetSelect").value || "default";
 
         if (ws && ws.readyState === WebSocket.OPEN) {
           if (roomId) {
-            // 部屋IDが指定されている場合：JOIN_OR_CREATE（JSON形式）
+            // 部屋IDが指定されている場合：JOIN（JSON形式）
             const msg = {
-              type: "JOIN_OR_CREATE",
+              type: "JOIN",
               roomId: roomId,
-              name: playerName,
-              seats: 4,
-              ruleset: "MVP"
+              name: playerName
             };
             const msgJson = JSON.stringify(msg);
             ws.send(msgJson);
-            log(`送信: ${msgJson}`);
+            log(`部屋に参加: ${roomId}`);
           } else {
-            // 部屋IDが空の場合：通常の部屋作成（JSON形式）oom
+            // 部屋IDが空の場合：通常の部屋作成（JSON形式）
             const msg = {
               type: "CREATE_ROOM",
-              seats: 4,
-              ruleset: "MVP"
+              roomId: "room_" + Date.now(),
+              name: playerName,
+              seats: parseInt(document.getElementById("playerCount").value) || 4,
+              ruleSetId: ruleSetId
             };
             const msgJson = JSON.stringify(msg);
             ws.send(msgJson);
-            log(`送信: ${msgJson}`);
+            log(`部屋を作成 (ルール: ${ruleSetId})`);
           }
         }
       }
@@ -1581,18 +1260,19 @@
           const roomId = document.getElementById("roomIdInput").value.trim();
           const playerName =
             document.getElementById("playerName").value || "Player";
+          const ruleSetId = document.getElementById("ruleSetSelect").value || "default";
           
           // JSON形式でメッセージを送信
           const msg = {
             type: "CREATE_ROOM",
             roomId: roomId,
             name: playerName,
-            seats: parseInt(playerCount),
-            ruleset: "MVP"
+            seats: parseInt(playerCount) || 2,
+            ruleSetId: ruleSetId
           };
           const msgJson = JSON.stringify(msg);
           ws.send(msgJson);
-          log(`送信: ${msgJson}`);
+          log(`部屋を作成: ${roomId} (ルール: ${ruleSetId})`);
         }
       }
 
@@ -1674,92 +1354,6 @@
         }
       }
 
-      function updateGameState(currentPlayer) {
-        // ゲームが終了している場合は何もしない
-        if (gameFinished) {
-          console.log("ゲーム終了済みのため、updateGameStateをスキップ");
-          return;
-        }
-
-        currentPlayerName = getPlayerName(currentPlayer);
-        const gameStateDiv = document.getElementById("gameState");
-
-        let html = "<h4>ゲーム状況</h4>";
-
-        // 自分の手札を表示
-        if (myHand.length > 0) {
-          html += `<div><strong>自分の手札:</strong> ${myHand.join(
-            ", ",
-          )}</div>`;
-        }
-
-        // 最後に出された手を表示
-        if (lastMove && lastMovePlayer) {
-          const lastPlayerName = getPlayerName(lastMovePlayer);
-          html += `<div><strong>場に出ているカード:</strong> ${lastMove} (${lastPlayerName}が出した)</div>`;
-        } else {
-          html += `<div><strong>場に出ているカード:</strong> なし（新しいラウンド）</div>`;
-        }
-
-        // 現在のプレイヤーを表示
-        if (currentPlayerName) {
-          html += `<div><strong>現在のプレイヤー:</strong> ${currentPlayerName}</div>`;
-        }
-
-        // ゲーム効果を表示
-        html += "<div><strong>ゲーム効果:</strong></div>";
-        html += `<div>　革命: ${
-          gameStatus.revolution
-            ? "<span style='color: red; font-weight: bold;'>発動中</span>"
-            : "なし"
-        }</div>`;
-        html += `<div>　Jバック: ${
-          gameStatus.jback
-            ? "<span style='color: blue; font-weight: bold;'>発動中</span>"
-            : "なし"
-        }</div>`;
-        html += `<div>　階段: ${
-          gameStatus.sequence
-            ? "<span style='color: green; font-weight: bold;'>発動中</span>"
-            : "なし"
-        }</div>`;
-
-        gameStateDiv.innerHTML = html;
-      }
-
-      function updateMyHand(move) {
-        // 出したカードを手札から除去
-        if (move && move !== "PASS") {
-          const cards = extractCardsFromMove(move);
-          cards.forEach((card) => {
-            const index = myHand.indexOf(card);
-            if (index > -1) {
-              myHand.splice(index, 1);
-            }
-          });
-          updateGameState(null);
-        }
-      }
-
-      function extractCardsFromMove(move) {
-        // moveの形式: SINGLE:8S, PAIR:8S,8D など
-        if (move.includes(":")) {
-          const cardsPart = move.split(":")[1];
-          return cardsPart.split(",");
-        }
-        return [];
-      }
-
-      function getPlayerName(playerId) {
-        if (!playerId) return null;
-        if (playerNames[playerId]) {
-          return playerNames[playerId];
-        }
-        if (roomPlayers[playerId]) {
-          return roomPlayers[playerId].name;
-        }
-        return playerId;
-      }
 
       function updatePlayersDisplay() { 
         const playersDiv = document.getElementById("playersList");
@@ -1808,19 +1402,351 @@
         }
       }
 
-      function parseRankings(rankingsStr) {
-        if (!rankingsStr) return "";
-        const rankings = rankingsStr.split(",");
-        return rankings
-          .map((r) => {
-            const parts = r.split(":");
-            if (parts.length >= 3) {
-              return `${parts[2]}(${parts[1]}位)`;
+      /**
+       * 基本ルールセット（デフォルト、初心者、上級）をサーバーに登録する
+       */
+      async function setupDefaultRules() {
+        const statusElement = document.getElementById('ruleSetupStatus');
+        const detailsElement = document.getElementById('ruleSetupDetails');
+        const button = document.getElementById('setupDefaultRulesBtn');
+        
+        try {
+          button.disabled = true;
+          statusElement.innerHTML = '⏳ ルールを再登録中...';
+          statusElement.style.color = '#666';
+          detailsElement.style.display = 'none';
+          
+          // 基本ルールセットの定義（3種類）
+          const ruleSets = [
+            {
+              "id": "default",
+              "name": "デフォルトルール",
+              "description": "大貧民の標準的なルール（8切り、革命、Jバック、5飛び）",
+              "rules": [
+                {
+                  "id": "eight_cut",
+                  "name": "8切り",
+                  "description": "8が出されたら場を流す",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 8
+                  },
+                  "effects": [
+                    {
+                      "type": "CLEAR_FIELD"
+                    }
+                  ],
+                  "priority": 100,
+                  "enabled": true
+                },
+                {
+                  "id": "revolution",
+                  "name": "革命",
+                  "description": "4枚以上のカードが出されたら革命状態を切り替える",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_COUNT",
+                    "count": 4,
+                    "operator": ">="
+                  },
+                  "effects": [
+                    {
+                      "type": "REVOLUTION"
+                    }
+                  ],
+                  "priority": 90,
+                  "enabled": true
+                },
+                {
+                  "id": "j_back",
+                  "name": "Jバック",
+                  "description": "Jが出されたら一時的にカードの強弱を逆転",
+                  "timing": "ON_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 11
+                  },
+                  "effects": [
+                    {
+                      "type": "J_BACK"
+                    }
+                  ],
+                  "priority": 80,
+                  "enabled": true
+                },
+                {
+                  "id": "five_skip",
+                  "name": "5飛び",
+                  "description": "5が出されたら次のプレイヤーをスキップ",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 5
+                  },
+                  "effects": [
+                    {
+                      "type": "SKIP_NEXT_PLAYER",
+                      "skipCount": 1
+                    }
+                  ],
+                  "priority": 70,
+                  "enabled": true
+                }
+              ]
+            },
+            {
+              "id": "beginner_mode",
+              "name": "初心者モード",
+              "description": "シンプルなルールセット（8切りのみ）",
+              "rules": [
+                {
+                  "id": "eight_cut",
+                  "name": "8切り",
+                  "description": "8が出されたら場を流す",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 8
+                  },
+                  "effects": [
+                    {
+                      "type": "CLEAR_FIELD"
+                    }
+                  ],
+                  "priority": 100,
+                  "enabled": true
+                },
+                {
+                  "id": "revolution",
+                  "name": "革命",
+                  "description": "4枚以上のカードが出されたら革命状態を切り替える",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_COUNT",
+                    "count": 4,
+                    "operator": ">="
+                  },
+                  "effects": [
+                    {
+                      "type": "REVOLUTION"
+                    }
+                  ],
+                  "priority": 90,
+                  "enabled": false
+                },
+                {
+                  "id": "j_back",
+                  "name": "Jバック",
+                  "description": "Jが出されたら一時的にカードの強弱を逆転",
+                  "timing": "ON_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 11
+                  },
+                  "effects": [
+                    {
+                      "type": "J_BACK"
+                    }
+                  ],
+                  "priority": 80,
+                  "enabled": false
+                },
+                {
+                  "id": "five_skip",
+                  "name": "5飛び",
+                  "description": "5が出されたら次のプレイヤーをスキップ",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 5
+                  },
+                  "effects": [
+                    {
+                      "type": "SKIP_NEXT_PLAYER",
+                      "skipCount": 1
+                    }
+                  ],
+                  "priority": 70,
+                  "enabled": false
+                }
+              ]
+            },
+            {
+              "id": "advanced_rules",
+              "name": "上級ルール",
+              "description": "すべての特殊ルールを含む上級者向けルールセット",
+              "rules": [
+                {
+                  "id": "eight_cut",
+                  "name": "8切り",
+                  "description": "8が出されたら場を流す",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 8
+                  },
+                  "effects": [
+                    {
+                      "type": "CLEAR_FIELD"
+                    }
+                  ],
+                  "priority": 100,
+                  "enabled": true
+                },
+                {
+                  "id": "revolution",
+                  "name": "革命",
+                  "description": "4枚以上のカードが出されたら革命状態を切り替える",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_COUNT",
+                    "count": 4,
+                    "operator": ">="
+                  },
+                  "effects": [
+                    {
+                      "type": "REVOLUTION"
+                    }
+                  ],
+                  "priority": 90,
+                  "enabled": true
+                },
+                {
+                  "id": "j_back",
+                  "name": "Jバック",
+                  "description": "Jが出されたら一時的にカードの強弱を逆転",
+                  "timing": "ON_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 11
+                  },
+                  "effects": [
+                    {
+                      "type": "J_BACK"
+                    }
+                  ],
+                  "priority": 80,
+                  "enabled": true
+                },
+                {
+                  "id": "five_skip",
+                  "name": "5飛び",
+                  "description": "5が出されたら次のプレイヤーをスキップ",
+                  "timing": "AFTER_CARD_PLAYED",
+                  "condition": {
+                    "type": "CARD_CONTAINS_RANK",
+                    "rank": 5
+                  },
+                  "effects": [
+                    {
+                      "type": "SKIP_NEXT_PLAYER",
+                      "skipCount": 1
+                    }
+                  ],
+                  "priority": 70,
+                  "enabled": true
+                }
+              ]
             }
-            return r;
-          })
-          .join(", ");
+          ];
+          
+          // REST APIで各ルールセットを登録
+          const apiUrl = `http://${window.location.hostname}:8080/api/rules`;
+          console.log('Sending rule sets to:', apiUrl);
+          
+          let successCount = 0;
+          let failCount = 0;
+          
+          for (const ruleSet of ruleSets) {
+            try {
+              const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(ruleSet)
+              });
+              
+              if (response.ok) {
+                const result = await response.json();
+                console.log('Rule set registered:', result);
+                successCount++;
+              } else {
+                const error = await response.json();
+                console.error('Failed to register rule set:', ruleSet.id, error);
+                failCount++;
+              }
+            } catch (err) {
+              console.error('Error registering rule set:', ruleSet.id, err);
+              failCount++;
+            }
+          }
+          
+          if (successCount === ruleSets.length) {
+            statusElement.innerHTML = '✅ <strong>すべてのルールを再登録しました</strong><br><small>デフォルト、初心者、上級ルールが使用可能です</small>';
+            statusElement.style.color = '#28a745';
+            detailsElement.style.display = 'block';
+            log(`${successCount}個のルールセットを再登録しました`, 'connected');
+            
+            // ルールセレクトを更新
+            updateRuleSetSelect();
+            
+            // 部屋作成ボタンを強調
+            setTimeout(() => {
+              const createRoomBtn = document.getElementById('createRoomBtn');
+              if (createRoomBtn && !createRoomBtn.disabled) {
+                createRoomBtn.style.animation = 'pulse 1s ease-in-out 3';
+              }
+            }, 500);
+          } else if (successCount > 0) {
+            statusElement.innerHTML = `⚠️ <strong>一部のルールを再登録しました</strong><br><small>${successCount}個成功、${failCount}個失敗</small>`;
+            statusElement.style.color = '#ff9800';
+          } else {
+            statusElement.innerHTML = '❌ <strong>ルール再登録に失敗しました</strong>';
+            statusElement.style.color = '#dc3545';
+          }
+        } catch (error) {
+          console.error('Error setting up rules:', error);
+          statusElement.innerHTML = '❌ <strong>エラーが発生しました</strong><br><small>' + error.message + '</small>';
+          statusElement.style.color = '#dc3545';
+        } finally {
+          button.disabled = false;
+        }
       }
+
+      /**
+       * ルールセットセレクトボックスを更新
+       */
+      function updateRuleSetSelect() {
+        const select = document.getElementById('ruleSetSelect');
+        if (select) {
+          // カスタムルールセットをローカルストレージから読み込み
+          try {
+            const customRuleSets = JSON.parse(localStorage.getItem('customRuleSets') || '{}');
+            
+            // 既存のカスタムオプションを削除
+            const existingOptions = Array.from(select.options);
+            existingOptions.forEach(option => {
+              if (!['default', 'beginner_mode', 'advanced_rules'].includes(option.value)) {
+                option.remove();
+              }
+            });
+            
+            // カスタムルールセットを追加
+            Object.keys(customRuleSets).forEach(id => {
+              const ruleSet = customRuleSets[id];
+              const option = document.createElement('option');
+              option.value = id;
+              option.textContent = ruleSet.name + ' (カスタム)';
+              select.appendChild(option);
+            });
+          } catch (error) {
+            console.error('Failed to load custom rule sets:', error);
+          }
+        }
+      }
+
 
       /**
        * 最終順位を表示（1位から順に表示）
@@ -1925,6 +1851,12 @@
         console.log('=== displayFinalRankings COMPLETE ===');
         console.log('Container HTML:', container.innerHTML);
       }
+
+      // ========== 初期化処理 ==========
+      // ページ読み込み時にカスタムルールセットを読み込み
+      document.addEventListener('DOMContentLoaded', function() {
+        updateRuleSetSelect();
+      });
     </script>
   </body>
 </html>

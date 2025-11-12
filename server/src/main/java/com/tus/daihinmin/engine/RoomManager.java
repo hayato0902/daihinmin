@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import com.tus.daihinmin.rules.GameRule;
+import com.tus.daihinmin.rules.model.RuleSet;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,10 +29,29 @@ public class RoomManager {
     }
     
     /**
+     * 新しい部屋を作成（RuleSet版）
+     */
+    public GameRoom createRoomWithRuleSet(int maxSeats, RuleSet ruleSet) {
+        String roomId = generateRoomId();
+        GameRoom room = new GameRoom(roomId, maxSeats, ruleSet);
+        rooms.put(roomId, room);
+        return room;
+    }
+    
+    /**
      * 指定IDで新しい部屋を作成
      */
     public GameRoom createRoomWithId(String roomId, int maxSeats, GameRule rule) {
         GameRoom room = new GameRoom(roomId, maxSeats, rule);
+        rooms.put(roomId, room);
+        return room;
+    }
+    
+    /**
+     * 指定IDで新しい部屋を作成（RuleSet版）
+     */
+    public GameRoom createRoomWithIdAndRuleSet(String roomId, int maxSeats, RuleSet ruleSet) {
+        GameRoom room = new GameRoom(roomId, maxSeats, ruleSet);
         rooms.put(roomId, room);
         return room;
     }
@@ -59,6 +79,50 @@ public class RoomManager {
      */
     public void removeRoom(String roomId) {
         rooms.remove(roomId);
+    }
+    
+    /**
+     * 部屋のルールセットを更新（ホストのみ可能）
+     * 
+     * @param roomId 部屋ID
+     * @param playerId プレイヤーID
+     * @param newRuleSet 新しいルールセット
+     * @return 更新成功時true、失敗時false
+     */
+    public boolean updateRoomRuleSet(String roomId, String playerId, RuleSet newRuleSet) {
+        GameRoom room = rooms.get(roomId);
+        if (room == null) {
+            return false;
+        }
+        
+        // ホストかどうかチェック
+        if (!room.isHost(playerId)) {
+            return false;
+        }
+        
+        // ゲーム開始後は変更不可
+        if (room.getState() != GameState.WAITING) {
+            return false;
+        }
+        
+        // 既存のプレイヤー情報を保持しながら部屋を再作成
+        GameRoom newRoom = new GameRoom(roomId, room.getMaxSeats(), newRuleSet);
+        
+        // プレイヤー情報をコピー
+        for (Map.Entry<Integer, Player> entry : room.getPlayers().entrySet()) {
+            Player p = entry.getValue();
+            newRoom.getPlayers().put(entry.getKey(), p);
+        }
+        
+        // 開始リクエストもコピー
+        for (String pId : room.getStartRequests()) {
+            newRoom.addStartRequest(pId);
+        }
+        
+        // 部屋を置き換え
+        rooms.put(roomId, newRoom);
+        
+        return true;
     }
     
     /**
@@ -98,6 +162,7 @@ public class RoomManager {
         private final String roomId;
         private final int maxSeats;
         private final GameRule rule;
+        private final RuleSet ruleSet;
         private final Map<Integer, Player> players = new ConcurrentHashMap<>();
         private final Set<String> startRequests = new HashSet<>();
         private GameState state = GameState.WAITING;
@@ -106,6 +171,14 @@ public class RoomManager {
             this.roomId = roomId;
             this.maxSeats = maxSeats;
             this.rule = rule;
+            this.ruleSet = null;
+        }
+        
+        public GameRoom(String roomId, int maxSeats, RuleSet ruleSet) {
+            this.roomId = roomId;
+            this.maxSeats = maxSeats;
+            this.rule = null;
+            this.ruleSet = ruleSet;
         }
         
         public boolean addPlayer(String playerId, String playerName, PlayerType type) {
@@ -128,6 +201,36 @@ public class RoomManager {
             // Check if the player exists in the room
             return players.values().stream()
                     .anyMatch(player -> player.getPlayerId().equals(playerId) && player.getType() == PlayerType.HOST);
+        }
+        
+        /**
+         * ルールセットを更新（ホストのみ可能）
+         * 
+         * @param playerId プレイヤーID
+         * @param newRuleSet 新しいルールセット
+         * @return 更新成功時true、失敗時false
+         */
+        public boolean updateRuleSet(String playerId, RuleSet newRuleSet) {
+            // ホストかどうかチェック
+            if (!isHost(playerId)) {
+                return false;
+            }
+            
+            // ゲーム開始後は変更不可
+            if (state != GameState.WAITING) {
+                return false;
+            }
+            
+            // RuleSetを使用している部屋のみ更新可能
+            if (this.ruleSet == null) {
+                return false;
+            }
+            
+            // 新しいRoomインスタンスを作成するのではなく、内部的に更新する必要がある
+            // しかしruleSetフィールドがfinalなので、直接更新はできない
+            // この制約があるため、updateRuleSetメソッドは使用できない設計となっている
+            // 代わりに、部屋を再作成する必要がある
+            return false;
         }
 
         
@@ -173,10 +276,31 @@ public class RoomManager {
         public String getRoomId() { return roomId; }
         public int getMaxSeats() { return maxSeats; }
         public GameRule getRule() {return rule;}
+        public RuleSet getRuleSet() {return ruleSet;}
         public Map<Integer, Player> getPlayers() { return players; }
         public GameState getState() { return state; }
         public void setState(GameState state) { this.state = state; }
         public Set<String> getStartRequests() { return new HashSet<>(startRequests); }
+        
+        /**
+         * ルールセットIDを取得
+         */
+        public String getRuleSetId() {
+            if (ruleSet != null) {
+                return ruleSet.getId();
+            }
+            return null;
+        }
+        
+        /**
+         * ルールセット名を取得
+         */
+        public String getRuleSetName() {
+            if (ruleSet != null) {
+                return ruleSet.getName();
+            }
+            return null;
+        }
     }
     
     /**

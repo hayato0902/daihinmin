@@ -4,25 +4,28 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tus.daihinmin.dto.GameStateBuilder;
-import com.tus.daihinmin.dto.GameStateMessage;
 import com.tus.daihinmin.dto.MessageDto;
 import com.tus.daihinmin.engine.AutoPlayAgent;
 import com.tus.daihinmin.engine.GameEngine;
 import com.tus.daihinmin.rules.GameRule;
+import com.tus.daihinmin.rules.model.RuleSet;
+import com.tus.daihinmin.service.RuleService;
 import com.tus.daihinmin.engine.RoomManager;
 import com.tus.daihinmin.engine.RoomManager.PlayerType;
+import com.tus.daihinmin.ws.support.GameMessagingService;
+import com.tus.daihinmin.ws.support.GameStateStore;
+import com.tus.daihinmin.ws.support.PlayerConnectionRegistry;
 
 /**
  * WebSocketメッセージハンドラ
@@ -37,23 +40,31 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final RoomManager roomManager;
     private final GameEngine gameEngine;
     private final AutoPlayAgent autoPlayAgent;
+    private final RuleService ruleService;
     private final ObjectMapper objectMapper;
-    
-    // セッション管理（sessionId -> WebSocketSession）
-    private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
-    
-    // プレイヤー管理（playerId -> sessionId）
-    private final Map<String, String> playerSessions = new ConcurrentHashMap<>();
-    
-    // ゲーム状態管理（roomId -> GameContext）
-    private final Map<String, GameEngine.GameContext> gameStates = new ConcurrentHashMap<>();
+    private final PlayerConnectionRegistry connectionRegistry;
+    private final GameStateStore gameStateStore;
+    private final GameMessagingService messagingService;
 
-    public GameWebSocketHandler(SessionManager sessionManager, RoomManager roomManager, GameEngine gameEngine, AutoPlayAgent autoPlayAgent) {
+    public GameWebSocketHandler(
+            SessionManager sessionManager,
+            RoomManager roomManager,
+            GameEngine gameEngine,
+            AutoPlayAgent autoPlayAgent,
+            RuleService ruleService,
+            ObjectMapper objectMapper,
+            PlayerConnectionRegistry connectionRegistry,
+            GameStateStore gameStateStore,
+            GameMessagingService messagingService) {
         this.sessionManager = sessionManager;
         this.roomManager = roomManager;
         this.gameEngine = gameEngine;
         this.autoPlayAgent = autoPlayAgent;
-        this.objectMapper = new ObjectMapper();
+        this.ruleService = ruleService;
+        this.objectMapper = objectMapper;
+        this.connectionRegistry = connectionRegistry;
+        this.gameStateStore = gameStateStore;
+        this.messagingService = messagingService;
         
         // AutoPlayAgentの設定
         this.autoPlayAgent.setGameEngine(gameEngine);
@@ -74,7 +85,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         logger.info("WebSocket connection established: {}", session.getId());
-        sessions.put(session.getId(), session);
+        connectionRegistry.registerSession(session);
     }
 
     @Override
@@ -83,16 +94,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         logger.debug("Received message from {}: {}", session.getId(), payload);
         
         try {
-            Map<String, String> params;
-            
-            // JSON形式かテキスト形式かを判定
-            if (payload.trim().startsWith("{")) {
-                // JSON形式のメッセージをパース
-                params = parseJsonMessage(payload);
-            } else {
-                // 後方互換性のためテキスト形式もサポート
-                params = parseMessage(payload);
-            }
+            Map<String, String> params = parseJsonPayload(payload);
             
             String type = params.get("type");
             
@@ -111,6 +113,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 case "PLAY" -> handlePlay(session, params);
                 case "PASS" -> handlePass(session, params);
                 case "AUTO_PLAY", "AUTO_PLAY_TOGGLE" -> handleAutoPlayToggle(session, params);
+                case "UPDATE_RULESET" -> handleUpdateRuleSet(session, params);
                 case "HEARTBEAT" -> handleHeartbeat(session, params);
                 default -> sendError(session, "UNKNOWN_TYPE", "Unknown message type: " + type);
             }
@@ -124,13 +127,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         logger.info("WebSocket connection closed: {} ({})", session.getId(), status);
-        sessions.remove(session.getId());
+        String playerId = connectionRegistry.removeSession(session.getId());
         
         // WebSocketセッションは削除するが、SessionManagerのPlayerSessionは保持する
         // これにより、resumeTokenでの復帰が可能になる
-        String playerId = findPlayerIdBySession(session.getId());
         if (playerId != null && !playerId.equals("unknown")) {
-            playerSessions.remove(playerId);
             
             // プレイヤーが参加している部屋を検索
             RoomManager.GameRoom room = roomManager.findRoomByPlayer(playerId);
@@ -142,8 +143,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     
                     // 他のプレイヤーに退室を通知
                     try {
-                        broadcastToRoom(room.getRoomId(), 
-                                String.format("type=PLAYER_LEFT playerId=%s", playerId), playerId);
+                        MessageDto.PlayerLeftMessage leftMessage = new MessageDto.PlayerLeftMessage(
+                                room.getRoomId(),
+                                playerId,
+                                "Player left room");
+                        messagingService.broadcastJsonToRoom(room.getRoomId(), leftMessage, playerId);
                     } catch (IOException e) {
                         logger.error("Failed to broadcast player left message", e);
                     }
@@ -162,47 +166,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         logger.error("WebSocket transport error for {}: {}", session.getId(), exception.getMessage(), exception);
     }
 
-    /**
-     * メッセージをパース（KEY=VALUE形式）- 後方互換性のため保持
-     */
-    private Map<String, String> parseMessage(String message) {
+    private Map<String, String> parseJsonPayload(String json) throws IOException {
+        Map<String, Object> jsonMap = objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
         Map<String, String> params = new HashMap<>();
-        String[] parts = message.trim().split("\\s+");
-        
-        for (String part : parts) {
-            int equalIndex = part.indexOf('=');
-            if (equalIndex > 0) {
-                String key = part.substring(0, equalIndex);
-                String value = part.substring(equalIndex + 1);
-                params.put(key, value);
-            }
+        for (Map.Entry<String, Object> entry : jsonMap.entrySet()) {
+            params.put(entry.getKey(), entry.getValue() != null ? entry.getValue().toString() : null);
         }
-        
-        return params;
-    }
-    
-    /**
-     * JSON形式のメッセージをパース
-     */
-    private Map<String, String> parseJsonMessage(String json) {
-        Map<String, String> params = new HashMap<>();
-        
-        try {
-            // ObjectMapperでJSONをパース
-            Map<String, Object> jsonMap = objectMapper.readValue(json, Map.class);
-            
-            // すべての値を文字列に変換
-            for (Map.Entry<String, Object> entry : jsonMap.entrySet()) {
-                if (entry.getValue() != null) {
-                    params.put(entry.getKey(), entry.getValue().toString());
-                }
-            }
-            
-            logger.debug("Parsed JSON message: {}", params);
-        } catch (Exception e) {
-            logger.error("Failed to parse JSON message: {}", e.getMessage());
-        }
-        
         return params;
     }
 
@@ -240,16 +209,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             logger.info("New player {} ({}) connected", playerId, name);
         }
         
-        // WebSocketセッション管理に追加
-        playerSessions.put(playerId, session.getId());
-        
         // WELCOME応答（JSON形式）
         MessageDto.WelcomeMessage welcome = new MessageDto.WelcomeMessage(
             playerId, 
             responseResumeToken, 
             "Welcome to Daihinmin!"
         );
-        sendJsonMessage(session, welcome);
+        connectionRegistry.associatePlayer(playerId, session);
+        messagingService.sendJson(session, welcome);
     }
 
     /**
@@ -279,14 +246,33 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
 
         String roomId = params.getOrDefault("roomId", "defaultId");
-         // ✅ GameRule を個別のパラメータから構築
-        GameRule rule = new GameRule();
-        rule.setEnableEightCut(Boolean.parseBoolean(params.getOrDefault("enableEightCut", "true")));
-        rule.setEnableRevolution(Boolean.parseBoolean(params.getOrDefault("enableRevolution", "false")));
-        rule.setEnableJBack(Boolean.parseBoolean(params.getOrDefault("enableJBack", "false")));
-        rule.setEnableSequence(Boolean.parseBoolean(params.getOrDefault("enableSequence", "false")));
-
-        RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, rule);
+        
+        RoomManager.GameRoom room;
+        
+        // ruleSetIdが指定されている場合は新しいルールシステムを使用
+        if (params.containsKey("ruleSetId")) {
+            String ruleSetId = params.get("ruleSetId");
+            RuleSet ruleSet = ruleService.getRuleSet(ruleSetId);
+            
+            if (ruleSet == null) {
+                // ルールセットが見つからない場合はデフォルトを使用
+                logger.warn("Rule set not found: {}, using default", ruleSetId);
+                ruleSet = ruleService.getDefaultRuleSet();
+            }
+            
+            room = roomManager.createRoomWithIdAndRuleSet(roomId, seats, ruleSet);
+            logger.info("Room created with RuleSet: {}", ruleSet.getName());
+        } else {
+            // 旧システム（後方互換性のため）
+            GameRule rule = new GameRule();
+            rule.setEnableEightCut(Boolean.parseBoolean(params.getOrDefault("enableEightCut", "true")));
+            rule.setEnableRevolution(Boolean.parseBoolean(params.getOrDefault("enableRevolution", "false")));
+            rule.setEnableJBack(Boolean.parseBoolean(params.getOrDefault("enableJBack", "false")));
+            rule.setEnableSequence(Boolean.parseBoolean(params.getOrDefault("enableSequence", "false")));
+            
+            room = roomManager.createRoomWithId(roomId, seats, rule);
+            logger.info("Room created with GameRule (legacy mode)");
+        }
 
         // 作成者を自動的に参加させる
         String playerName = params.getOrDefault("name", "Player");
@@ -298,7 +284,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 roomId, 
                 "Room created successfully"
             );
-            sendJsonMessage(session, roomCreated);
+            // ルールセット情報を追加
+            if (room.getRuleSetId() != null) {
+                roomCreated.setRuleSetId(room.getRuleSetId());
+                roomCreated.setRuleSetName(room.getRuleSetName());
+            }
+            messagingService.sendJson(session, roomCreated);
             
             // JOINEDメッセージ送信（JSON形式）
             MessageDto.JoinedMessage joinedMsg = new MessageDto.JoinedMessage(roomId, "Joined room successfully");
@@ -308,10 +299,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 );
                 joinedMsg.getPlayers().add(playerInfo);
             }
-            sendJsonMessage(session, joinedMsg);
+            // ルールセット情報を追加
+            if (room.getRuleSetId() != null) {
+                joinedMsg.setRuleSetId(room.getRuleSetId());
+                joinedMsg.setRuleSetName(room.getRuleSetName());
+            }
+            messagingService.sendJson(session, joinedMsg);
             logger.info("Room {} created by player {}", roomId, playerId);
         } else {
-            sendMessage(session, "function called3");
             sendError(session, "ROOM_FULL", "Could not join created room");
         }
     }
@@ -342,7 +337,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
 
         // RoomManagerで参加処理  
-        String playerName = "Player";
+        String playerName = params.getOrDefault("name", "Player");
         
         boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);
         if (joined) {
@@ -359,7 +354,13 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     joinedMsg.getPlayers().add(playerInfo);
                 }
                 
-                sendJsonMessage(session, joinedMsg);
+                // ルールセット情報を追加
+                if (room.getRuleSetId() != null) {
+                    joinedMsg.setRuleSetId(room.getRuleSetId());
+                    joinedMsg.setRuleSetName(room.getRuleSetName());
+                }
+                
+                messagingService.sendJson(session, joinedMsg);
                 
                 // 部屋の他のプレイヤーにも通知（JSON形式）
                 RoomManager.Player joinedPlayer = room.getPlayers().values().stream()
@@ -374,7 +375,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     MessageDto.JoinedMessage playerJoinedMsg = new MessageDto.JoinedMessage(roomId, playerName + " joined the room");
                     playerJoinedMsg.getPlayers().add(newPlayerInfo);
                     
-                    broadcastJsonToRoom(roomId, playerJoinedMsg, playerId);
+                    messagingService.broadcastJsonToRoom(roomId, playerJoinedMsg, playerId);
                     
                     logger.info("Player {} joined room {} (seat {})", playerId, roomId, joinedPlayer.getSeat());
                 }
@@ -429,20 +430,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         
         // // 全員が開始をリクエストしたかチェック
         // if (room.allPlayersRequestedStart()) {
-        //     // ゲーム開始
-        //     startGame(room);
-        // } else {
-        //     // 他のプレイヤーに開始リクエストを通知
-        //     int requestedCount = room.getStartRequests().size();
-        //     int totalPlayers = room.getPlayers().size();
-            
-        //     broadcastToRoom(roomId, String.format("type=START_REQUESTED playerId=%s count=%d total=%d", 
-        //             playerId, requestedCount, totalPlayers), null);
-            
-        //     sendMessage(session, String.format("type=START_ACKNOWLEDGED count=%d total=%d", 
-        //             requestedCount, totalPlayers));
-        // }
-        
         if (room.isHost(playerId)) {
           startGame(room);
         } else {
@@ -467,9 +454,30 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 .collect(java.util.stream.Collectors.toList());
         
         // ゲーム状態を初期化
+        // RuleSetまたはGameRuleを取得（RuleSetを優先）
+        RuleSet ruleSet = room.getRuleSet();
         GameRule rule = room.getRule();
-        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, seats, playerIds, rule);
-        gameStates.put(roomId, gameContext);
+        
+        // RuleSetもGameRuleもnullの場合はデフォルトを使用
+        if (ruleSet == null && rule == null) {
+            logger.warn("No rule set or game rule found for room {}, using default rule set", roomId);
+            ruleSet = ruleService.getDefaultRuleSet();
+        }
+        
+        // RuleSetが設定されている場合はGameRuleを使用しない（nullを渡す）
+        GameRule ruleToPass = (ruleSet != null) ? null : rule;
+        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, seats, playerIds, ruleToPass);
+        
+        // RuleSetが設定されている場合はGameContextに設定
+        if (ruleSet != null) {
+            gameContext.setRuleSet(ruleSet);
+            logger.info("RuleSet applied to game context: {}", ruleSet.getName());
+        } else if (rule != null) {
+            gameContext.setRule(rule);
+            logger.info("GameRule applied to game context");
+        }
+        
+        gameStateStore.put(roomId, gameContext);
         
         // 現在のプレイヤー名を取得
         RoomManager.Player currentPlayer = room.getPlayers().values().stream()
@@ -483,40 +491,46 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             String playerId = entry.getKey();
             List<com.tus.daihinmin.engine.Card> hand = entry.getValue();
             
-            String sessionId = playerSessions.get(playerId);
-            if (sessionId != null) {
-                WebSocketSession playerSession = sessions.get(sessionId);
-                if (playerSession != null && playerSession.isOpen()) {
-                    // GAME_STARTEDメッセージを構築
-                    MessageDto.GameStartedMessage gameStarted = new MessageDto.GameStartedMessage();
-                    gameStarted.setMessage("Game started!");
-                    gameStarted.setRule(room.getRule()); // ← ここでルールをセット
-                    // 自分の手札を追加
-                    List<String> myHand = hand.stream()
-                            .map(com.tus.daihinmin.engine.Card::toString)
-                            .collect(java.util.stream.Collectors.toList());
-                    gameStarted.setMyHand(myHand);
-                    
-                    // 現在のプレイヤー情報
-                    gameStarted.setCurrentPlayerId(gameContext.getCurrentPlayerId());
-                    gameStarted.setCurrentPlayerName(currentPlayerName);
-                    
-                    // 全プレイヤー情報を追加
-                    for (RoomManager.Player player : room.getPlayers().values()) {
-                        List<com.tus.daihinmin.engine.Card> playerHand = gameContext.getPlayerHands().get(player.getPlayerId());
-                        int cardCount = playerHand != null ? playerHand.size() : 0;
-                        
-                        MessageDto.GameStartedMessage.PlayerInfo playerInfo = new MessageDto.GameStartedMessage.PlayerInfo(
-                            player.getPlayerId(),
-                            player.getPlayerName(),
-                            player.getSeat(),
-                            cardCount
-                        );
-                        gameStarted.getPlayers().add(playerInfo);
-                    }
-                    
-                    sendJsonMessage(playerSession, gameStarted);
+            WebSocketSession playerSession = connectionRegistry.getSessionByPlayerId(playerId);
+            if (playerSession != null && playerSession.isOpen()) {
+                // GAME_STARTEDメッセージを構築
+                MessageDto.GameStartedMessage gameStarted = new MessageDto.GameStartedMessage();
+                gameStarted.setMessage("Game started!");
+                
+                // RuleSetまたはGameRuleを設定（RuleSetを優先）
+                if (ruleSet != null) {
+                    gameStarted.setRuleSet(ruleSet);
+                    logger.debug("Sending RuleSet to player {}: {}", playerId, ruleSet.getName());
+                } else if (rule != null) {
+                    gameStarted.setRule(rule);
+                    logger.debug("Sending GameRule to player {}", playerId);
                 }
+                
+                // 自分の手札を追加
+                List<String> myHand = hand.stream()
+                        .map(com.tus.daihinmin.engine.Card::toString)
+                        .collect(java.util.stream.Collectors.toList());
+                gameStarted.setMyHand(myHand);
+                
+                // 現在のプレイヤー情報
+                gameStarted.setCurrentPlayerId(gameContext.getCurrentPlayerId());
+                gameStarted.setCurrentPlayerName(currentPlayerName);
+                
+                // 全プレイヤー情報を追加
+                for (RoomManager.Player player : room.getPlayers().values()) {
+                    List<com.tus.daihinmin.engine.Card> playerHand = gameContext.getPlayerHands().get(player.getPlayerId());
+                    int cardCount = playerHand != null ? playerHand.size() : 0;
+                    
+                    MessageDto.GameStartedMessage.PlayerInfo playerInfo = new MessageDto.GameStartedMessage.PlayerInfo(
+                        player.getPlayerId(),
+                        player.getPlayerName(),
+                        player.getSeat(),
+                        cardCount
+                    );
+                    gameStarted.getPlayers().add(playerInfo);
+                }
+                
+                messagingService.sendJson(playerSession, gameStarted);
             }
         }
         
@@ -544,7 +558,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         
-        GameEngine.GameContext gameContext = gameStates.get(roomId);
+        GameEngine.GameContext gameContext = gameStateStore.get(roomId);
         if (gameContext == null) {
             sendError(session, "GAME_NOT_STARTED", "Game has not started");
             return;
@@ -555,7 +569,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         
         if (result.isSuccess()) {
             // JSON形式でゲーム状態を全プレイヤーに送信
-            broadcastGameState(roomId, gameContext, result);
+            messagingService.broadcastGameState(roomId, gameContext, result);
             
             // ログ出力
             RoomManager.GameRoom room = roomManager.getRoom(roomId);
@@ -616,7 +630,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         
-        GameEngine.GameContext gameContext = gameStates.get(roomId);
+        GameEngine.GameContext gameContext = gameStateStore.get(roomId);
         if (gameContext == null) {
             sendError(session, "GAME_NOT_STARTED", "Game has not started");
             return;
@@ -627,7 +641,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         
         if (result.isSuccess()) {
             // JSON形式でゲーム状態を全プレイヤーに送信
-            broadcastGameState(roomId, gameContext, result);
+            messagingService.broadcastGameState(roomId, gameContext, result);
             
             // ログ出力
             RoomManager.GameRoom room = roomManager.getRoom(roomId);
@@ -666,89 +680,16 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
      */
     private void handleJoinOrCreate(WebSocketSession session, Map<String, String> params) throws IOException {
         String roomId = params.get("roomId");
-        String playerId = findPlayerIdBySession(session.getId());
-        
-        if (playerId == null || playerId.equals("unknown")) {
-            sendError(session, "NOT_AUTHENTICATED", "Player not authenticated");
-            return;
-        }
-        
         if (roomId == null || roomId.trim().isEmpty()) {
             sendError(session, "MISSING_ROOM_ID", "Room ID is required");
             return;
         }
 
-        // 既に別の部屋に参加していないかチェック
-        RoomManager.GameRoom currentRoom = roomManager.findRoomByPlayer(playerId);
-        if (currentRoom != null) {
-            sendError(session, "ALREADY_IN_ROOM", 
-                    String.format("Already in room %s", currentRoom.getRoomId()));
-            return;
-        }
-
-        String playerName = params.getOrDefault("name", "Player");
-        
-        // 部屋の存在確認
         RoomManager.GameRoom existingRoom = roomManager.getRoom(roomId);
-        
-        if (existingRoom != null) {
-            // 既に同じ部屋にいる場合の確認
-            if (existingRoom.hasPlayer(playerId)) {
-                sendError(session, "ALREADY_IN_ROOM", 
-                        String.format("Already in room %s", roomId));
-                return;
-            }
-            
-            // 部屋が存在する場合は参加処理
-            boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);
-            if (joined) {
-                RoomManager.GameRoom room = roomManager.getRoom(roomId);
-                if (room != null) {
-                    int seat = room.getPlayers().size();
-                    sendMessage(session, String.format("type=JOINED roomId=%s playerId=%s seat=%d playerName=%s", 
-                            roomId, playerId, seat, playerName));
-                    
-                    // 新規参加者に既存プレイヤー情報を送信
-                    for (RoomManager.Player player : room.getPlayers().values()) {
-                        if (!player.getPlayerId().equals(playerId)) {
-                            sendMessage(session, String.format("type=PLAYER_JOINED playerId=%s seat=%d playerName=%s", 
-                                    player.getPlayerId(), player.getSeat(), player.getPlayerName()));
-                        }
-                    }
-                    
-                    // 部屋の他のプレイヤーに通知
-                    broadcastToRoom(roomId, String.format("type=PLAYER_JOINED playerId=%s seat=%d playerName=%s", 
-                            playerId, seat, playerName), playerId);
-                    
-                    logger.info("Player {} joined room {} (seat {})", playerId, roomId, seat);
-                }
-            } else {
-                if (existingRoom.isFull()) {
-                    sendError(session, "ROOM_FULL", "Room is full");
-                } else {
-                    sendError(session, "JOIN_FAILED", "Could not join room");
-                }
-            }
+        if (existingRoom == null) {
+            handleCreateRoom(session, params);
         } else {
-            // 部屋が存在しない場合は作成処理
-            int seats = Integer.parseInt(params.getOrDefault("seats", "4"));
-            GameRule rule = new GameRule();
-            rule.setEnableEightCut(Boolean.parseBoolean(params.getOrDefault("enableEightCut", "false")));
-            rule.setEnableRevolution(Boolean.parseBoolean(params.getOrDefault("enableRevolution", "false")));
-            rule.setEnableJBack(Boolean.parseBoolean(params.getOrDefault("enableJBack", "false")));
-            rule.setEnableSequence(Boolean.parseBoolean(params.getOrDefault("enableSequence", "false")));
-
-            RoomManager.GameRoom room = roomManager.createRoomWithId(roomId, seats, rule);
-            
-            // 作成者を自動的に参加させる
-            boolean joined = roomManager.joinRoom(roomId, playerId, playerName, PlayerType.GUEST);
-            if (joined) {
-                sendMessage(session, String.format("type=ROOM_CREATED roomId=%s", roomId));
-                sendMessage(session, String.format("type=JOINED roomId=%s playerId=%s seat=1 playerName=%s", roomId, playerId, playerName));
-                logger.info("Room {} created and joined by player {}", roomId, playerId);
-            } else {
-                sendError(session, "ROOM_CREATION_FAILED", "Could not create and join room");
-            }
+            handleJoin(session, params);
         }
     }
 
@@ -769,13 +710,13 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             MessageDto.AutoPlayEnabledMessage msg = new MessageDto.AutoPlayEnabledMessage(
                 playerId, "Auto play enabled"
             );
-            sendJsonMessage(session, msg);
+            messagingService.sendJson(session, msg);
         } else {
             autoPlayAgent.disableAutoPlay(playerId);
             MessageDto.AutoPlayDisabledMessage msg = new MessageDto.AutoPlayDisabledMessage(
                 playerId, "Auto play disabled"
             );
-            sendJsonMessage(session, msg);
+            messagingService.sendJson(session, msg);
         }
     }
     
@@ -784,7 +725,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
      */
     private void handleAutoPlay(String playerId, String move, String roomId) {
         try {
-            GameEngine.GameContext gameContext = gameStates.get(roomId);
+            GameEngine.GameContext gameContext = gameStateStore.get(roomId);
             if (gameContext == null) {
                 logger.warn("Game context not found for auto play in room {}", roomId);
                 return;
@@ -816,7 +757,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 }
                 
                 // JSON形式でゲーム状態を全プレイヤーに送信
-                broadcastGameState(roomId, gameContext, result);
+                messagingService.broadcastGameState(roomId, gameContext, result);
                 
                 // 次のプレイヤーも自動プレイかチェック
                 autoPlayAgent.checkAndScheduleAutoPlay(roomId, gameContext.getCurrentPlayerId(), gameContext);
@@ -835,7 +776,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
      */
     private void handleAutoPass(String playerId, String roomId) {
         try {
-            GameEngine.GameContext gameContext = gameStates.get(roomId);
+            GameEngine.GameContext gameContext = gameStateStore.get(roomId);
             if (gameContext == null) {
                 logger.warn("Game context not found for auto pass in room {}", roomId);
                 return;
@@ -851,7 +792,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 }
                 
                 // JSON形式でゲーム状態を全プレイヤーに送信
-                broadcastGameState(roomId, gameContext, result);
+                messagingService.broadcastGameState(roomId, gameContext, result);
                 
                 // 次のプレイヤーも自動プレイかチェック
                 autoPlayAgent.checkAndScheduleAutoPlay(roomId, gameContext.getCurrentPlayerId(), gameContext);
@@ -866,147 +807,88 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     }
 
     /**
+     * UPDATE_RULESETメッセージ処理
+     * ホストのみがルールセットを変更可能
+     */
+    private void handleUpdateRuleSet(WebSocketSession session, Map<String, String> params) throws IOException {
+        String playerId = findPlayerIdBySession(session.getId());
+        if (playerId == null || playerId.equals("unknown")) {
+            sendError(session, "NOT_AUTHENTICATED", "Player not authenticated");
+            return;
+        }
+        
+        // プレイヤーが参加している部屋を検索
+        RoomManager.GameRoom room = roomManager.findRoomByPlayer(playerId);
+        if (room == null) {
+            sendError(session, "NOT_IN_ROOM", "Player is not in any room");
+            return;
+        }
+        
+        // ホストかどうかチェック
+        if (!room.isHost(playerId)) {
+            sendError(session, "PERMISSION_DENIED", "Only the host can change the ruleset");
+            return;
+        }
+        
+        // ゲーム開始後は変更不可
+        if (room.getState() != RoomManager.GameState.WAITING) {
+            sendError(session, "GAME_ALREADY_STARTED", "Cannot change ruleset after game has started");
+            return;
+        }
+        
+        // 新しいルールセットIDを取得
+        String newRuleSetId = params.get("ruleSetId");
+        if (newRuleSetId == null || newRuleSetId.isEmpty()) {
+            sendError(session, "MISSING_RULESET_ID", "RuleSet ID is required");
+            return;
+        }
+        
+        // ルールセットを取得
+        RuleSet newRuleSet = ruleService.getRuleSet(newRuleSetId);
+        if (newRuleSet == null) {
+            sendError(session, "RULESET_NOT_FOUND", "RuleSet not found: " + newRuleSetId);
+            return;
+        }
+        
+        // ルールセットを更新
+        boolean success = roomManager.updateRoomRuleSet(room.getRoomId(), playerId, newRuleSet);
+        if (!success) {
+            sendError(session, "UPDATE_FAILED", "Failed to update ruleset");
+            return;
+        }
+        
+        // 更新成功メッセージを作成
+        MessageDto.RuleSetUpdatedMessage updateMsg = new MessageDto.RuleSetUpdatedMessage(
+            room.getRoomId(),
+            newRuleSet.getId(),
+            newRuleSet.getName(),
+            "RuleSet updated successfully",
+            playerId
+        );
+        
+        // 部屋の全プレイヤーに通知
+        messagingService.broadcastJsonToRoom(room.getRoomId(), updateMsg, null);
+        
+        logger.info("RuleSet updated for room {} by host {}: {}", 
+            room.getRoomId(), playerId, newRuleSet.getName());
+    }
+
+    /**
      * HEARTBEATメッセージ処理
      */
     private void handleHeartbeat(WebSocketSession session, Map<String, String> params) throws IOException {
-        sendMessage(session, "type=PONG");
+        messagingService.sendJson(session, Map.of("type", "PONG"));
+    }
+
+    private String findPlayerIdBySession(String sessionId) {
+        String playerId = connectionRegistry.findPlayerIdBySession(sessionId);
+        return playerId != null ? playerId : "unknown";
     }
 
     /**
      * エラーメッセージ送信（JSON形式）
      */
     private void sendError(WebSocketSession session, String code, String message) throws IOException {
-        MessageDto.ErrorMessage error = new MessageDto.ErrorMessage(code, message);
-        sendJsonMessage(session, error);
+        messagingService.sendError(session, code, message);
     }
-
-    /**
-     * メッセージ送信
-     */
-    private void sendMessage(WebSocketSession session, String message) throws IOException {
-        if (session.isOpen()) {
-            session.sendMessage(new TextMessage(message));
-            logger.debug("Sent message to {}: {}", session.getId(), message);
-        }
-    }
-
-    /**
-     * JSON形式でゲーム状態を送信
-     */
-    private void sendGameStateJson(WebSocketSession session, GameStateMessage gameState) throws IOException {
-        sendJsonMessage(session, gameState);
-    }
-    
-    /**
-     * 汎用JSON形式メッセージ送信
-     */
-    private void sendJsonMessage(WebSocketSession session, Object message) throws IOException {
-        if (session.isOpen()) {
-            try {
-                String json = objectMapper.writeValueAsString(message);
-                session.sendMessage(new TextMessage(json));
-                logger.debug("Sent JSON message to {}: {}", session.getId(), message.getClass().getSimpleName());
-            } catch (Exception e) {
-                logger.error("Failed to serialize message to JSON", e);
-                throw new IOException("JSON serialization failed", e);
-            }
-        }
-    }
-
-    /**
-     * 部屋の全プレイヤーにゲーム状態をJSON形式で送信
-     */
-    private void broadcastGameState(String roomId, GameEngine.GameContext gameContext, GameEngine.GameResult result) throws IOException {
-        RoomManager.GameRoom room = roomManager.getRoom(roomId);
-        if (room == null) {
-            logger.warn("Room not found: {}", roomId);
-            return;
-        }
-
-        // プレイヤー名とCPU情報を収集
-        Map<String, String> playerNames = new HashMap<>();
-        Map<String, Boolean> cpuPlayers = new HashMap<>();
-        
-        for (RoomManager.Player player : room.getPlayers().values()) {
-            playerNames.put(player.getPlayerId(), player.getPlayerName());
-            cpuPlayers.put(player.getPlayerId(), autoPlayAgent.isAutoPlay(player.getPlayerId()));
-        }
-
-        // 各プレイヤーに個別のゲーム状態を送信
-        for (RoomManager.Player player : room.getPlayers().values()) {
-            String playerId = player.getPlayerId();
-            String sessionId = playerSessions.get(playerId);
-            
-            if (sessionId != null) {
-                WebSocketSession session = sessions.get(sessionId);
-                if (session != null && session.isOpen()) {
-                    try {
-                        // プレイヤー専用のゲーム状態を構築
-                        GameStateMessage gameState = GameStateBuilder
-                                .create(gameContext, playerId, playerNames, cpuPlayers)
-                                .withResult(result)
-                                .build();
-                        
-                        sendGameStateJson(session, gameState);
-                    } catch (Exception e) {
-                        logger.error("Failed to send game state to player {}", playerId, e);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * セッションIDからプレイヤーIDを取得
-     */
-    private String findPlayerIdBySession(String sessionId) {
-        return playerSessions.entrySet().stream()
-                .filter(entry -> entry.getValue().equals(sessionId))
-                .map(Map.Entry::getKey)
-                .findFirst()
-                .orElse("unknown");
-    }
-
-
-
-    /**
-     * 部屋の全プレイヤーにメッセージを送信
-     */
-    private void broadcastToRoom(String roomId, String message, String excludePlayerId) throws IOException {
-        RoomManager.GameRoom room = roomManager.getRoom(roomId);
-        if (room == null) return;
-
-        for (RoomManager.Player player : room.getPlayers().values()) {
-            if (excludePlayerId == null || !player.getPlayerId().equals(excludePlayerId)) {
-                String sessionId = playerSessions.get(player.getPlayerId());
-                if (sessionId != null) {
-                    WebSocketSession playerSession = sessions.get(sessionId);
-                    if (playerSession != null && playerSession.isOpen()) {
-                        sendMessage(playerSession, message);
-                    }
-                }
-            }
-        }
-    }
-    
-    /**
-     * 部屋の全プレイヤーにJSONメッセージを送信
-     */
-    private void broadcastJsonToRoom(String roomId, Object message, String excludePlayerId) throws IOException {
-        RoomManager.GameRoom room = roomManager.getRoom(roomId);
-        if (room == null) return;
-
-        for (RoomManager.Player player : room.getPlayers().values()) {
-            if (excludePlayerId == null || !player.getPlayerId().equals(excludePlayerId)) {
-                String sessionId = playerSessions.get(player.getPlayerId());
-                if (sessionId != null) {
-                    WebSocketSession playerSession = sessions.get(sessionId);
-                    if (playerSession != null && playerSession.isOpen()) {
-                        sendJsonMessage(playerSession, message);
-                    }
-                }
-            }
-        }
-    }
-
 }

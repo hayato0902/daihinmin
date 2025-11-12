@@ -2,6 +2,7 @@ package com.tus.daihinmin.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tus.daihinmin.rules.GameRule;
+import com.tus.daihinmin.rules.model.RuleSet;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +60,12 @@ public class MessageDto {
         @JsonProperty("message")
         private String message;
         
+        @JsonProperty("ruleSetId")
+        private String ruleSetId;
+        
+        @JsonProperty("ruleSetName")
+        private String ruleSetName;
+        
         public RoomCreatedMessage() {
         }
         
@@ -73,6 +80,10 @@ public class MessageDto {
         public void setRoomId(String roomId) { this.roomId = roomId; }
         public String getMessage() { return message; }
         public void setMessage(String message) { this.message = message; }
+        public String getRuleSetId() { return ruleSetId; }
+        public void setRuleSetId(String ruleSetId) { this.ruleSetId = ruleSetId; }
+        public String getRuleSetName() { return ruleSetName; }
+        public void setRuleSetName(String ruleSetName) { this.ruleSetName = ruleSetName; }
     }
     
     /**
@@ -90,6 +101,12 @@ public class MessageDto {
         
         @JsonProperty("players")
         private List<PlayerInfo> players;
+        
+        @JsonProperty("ruleSetId")
+        private String ruleSetId;
+        
+        @JsonProperty("ruleSetName")
+        private String ruleSetName;
         
         public JoinedMessage() {
             this.players = new ArrayList<>();
@@ -109,6 +126,10 @@ public class MessageDto {
         public void setMessage(String message) { this.message = message; }
         public List<PlayerInfo> getPlayers() { return players; }
         public void setPlayers(List<PlayerInfo> players) { this.players = players; }
+        public String getRuleSetId() { return ruleSetId; }
+        public void setRuleSetId(String ruleSetId) { this.ruleSetId = ruleSetId; }
+        public String getRuleSetName() { return ruleSetName; }
+        public void setRuleSetName(String ruleSetName) { this.ruleSetName = ruleSetName; }
         
         public static class PlayerInfo {
             @JsonProperty("playerId")
@@ -162,6 +183,9 @@ public class MessageDto {
         
         @JsonProperty("rule")
         private GameRule rule;
+        
+        @JsonProperty("ruleSet")
+        private RuleSet ruleSet;
 
         public GameStartedMessage() {
             this.myHand = new ArrayList<>();
@@ -182,6 +206,8 @@ public class MessageDto {
         public void setPlayers(List<PlayerInfo> players) { this.players = players; }
         public GameRule getRule() { return rule;}
         public void setRule(GameRule rule) {this.rule = rule;}
+        public RuleSet getRuleSet() { return ruleSet;}
+        public void setRuleSet(RuleSet ruleSet) {this.ruleSet = ruleSet;}
         
         public static class PlayerInfo {
             @JsonProperty("playerId")
@@ -298,6 +324,88 @@ public class MessageDto {
         
         public String getType() { return type; }
         public void setType(String type) { this.type = type; }
+        public String getPlayerId() { return playerId; }
+        public void setPlayerId(String playerId) { this.playerId = playerId; }
+        public String getMessage() { return message; }
+        public void setMessage(String message) { this.message = message; }
+    }
+    
+    /**
+     * RULESET_UPDATEDメッセージ
+     */
+    public static class RuleSetUpdatedMessage {
+        @JsonProperty("type")
+        private String type = "RULESET_UPDATED";
+        
+        @JsonProperty("roomId")
+        private String roomId;
+        
+        @JsonProperty("ruleSetId")
+        private String ruleSetId;
+        
+        @JsonProperty("ruleSetName")
+        private String ruleSetName;
+        
+        @JsonProperty("message")
+        private String message;
+        
+        @JsonProperty("updatedBy")
+        private String updatedBy;
+        
+        public RuleSetUpdatedMessage() {
+        }
+        
+        public RuleSetUpdatedMessage(String roomId, String ruleSetId, String ruleSetName, String message, String updatedBy) {
+            this.roomId = roomId;
+            this.ruleSetId = ruleSetId;
+            this.ruleSetName = ruleSetName;
+            this.message = message;
+            this.updatedBy = updatedBy;
+        }
+        
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        public String getRoomId() { return roomId; }
+        public void setRoomId(String roomId) { this.roomId = roomId; }
+        public String getRuleSetId() { return ruleSetId; }
+        public void setRuleSetId(String ruleSetId) { this.ruleSetId = ruleSetId; }
+        public String getRuleSetName() { return ruleSetName; }
+        public void setRuleSetName(String ruleSetName) { this.ruleSetName = ruleSetName; }
+        public String getMessage() { return message; }
+        public void setMessage(String message) { this.message = message; }
+        public String getUpdatedBy() { return updatedBy; }
+        public void setUpdatedBy(String updatedBy) { this.updatedBy = updatedBy; }
+    }
+
+    /**
+     * PLAYER_LEFTメッセージ
+     */
+    public static class PlayerLeftMessage {
+        @JsonProperty("type")
+        private String type = "PLAYER_LEFT";
+
+        @JsonProperty("roomId")
+        private String roomId;
+
+        @JsonProperty("playerId")
+        private String playerId;
+
+        @JsonProperty("message")
+        private String message;
+
+        public PlayerLeftMessage() {
+        }
+
+        public PlayerLeftMessage(String roomId, String playerId, String message) {
+            this.roomId = roomId;
+            this.playerId = playerId;
+            this.message = message;
+        }
+
+        public String getType() { return type; }
+        public void setType(String type) { this.type = type; }
+        public String getRoomId() { return roomId; }
+        public void setRoomId(String roomId) { this.roomId = roomId; }
         public String getPlayerId() { return playerId; }
         public void setPlayerId(String playerId) { this.playerId = playerId; }
         public String getMessage() { return message; }
