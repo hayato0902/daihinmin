@@ -61,7 +61,7 @@ public class EffectFactory {
             throw new IllegalArgumentException("skipCount must be at least 1, got: " + skipCount);
         }
         
-        return new SkipNextPlayerEffect(skipCount);
+        return new SkipNextPlayerEffect();
     }
     
     /**

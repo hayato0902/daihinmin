@@ -1,6 +1,7 @@
 package com.tus.daihinmin.rules.effect;
 
 import com.tus.daihinmin.rules.context.RuleContext;
+import com.tus.daihinmin.engine.Card;
 
 /**
  * 次のプレイヤーをスキップする効果
@@ -8,29 +9,14 @@ import com.tus.daihinmin.rules.context.RuleContext;
  */
 public class SkipNextPlayerEffect implements Effect {
     
-    private final int skipCount;
-    
-    /**
-     * コンストラクタ（デフォルトは1人スキップ）
-     */
-    public SkipNextPlayerEffect() {
-        this(1);
-    }
-    
-    /**
-     * コンストラクタ
-     * 
-     * @param skipCount スキップする人数
-     */
-    public SkipNextPlayerEffect(int skipCount) {
-        this.skipCount = skipCount;
-    }
-    
     @Override
     public void apply(RuleContext context) {
-        // スキップフラグを立てる
-        context.setShouldSkipNextPlayer(true);
-        context.setSkipCount(skipCount);
+    long fiveCount = context.getPlayedCards().stream()
+            .filter(card -> card.getRank() == Card.Rank.FIVE)
+            .count();
+        int skip = Math.min((int) fiveCount, context.getActivePlayers().size() - 1);
+        context.setSkipCount(skip);
+        context.setShouldSkipNextPlayer(skip > 0);
     }
     
     @Override
@@ -40,18 +26,11 @@ public class SkipNextPlayerEffect implements Effect {
     
     @Override
     public String getDescription() {
-        return "次のプレイヤーを" + skipCount + "人スキップ";
-    }
-    
-    /**
-     * スキップする人数を取得
-     */
-    public int getSkipCount() {
-        return skipCount;
+        return "次のプレイヤーを5を出した枚数人スキップ";
     }
     
     @Override
     public String toString() {
-        return "SkipNextPlayerEffect{skipCount=" + skipCount + "}";
+        return "SkipNextPlayerEffect{dynamic}";
     }
 }
