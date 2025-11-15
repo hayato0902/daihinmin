@@ -67,12 +67,36 @@ public class Move {
      * カード構成からタイプを判定
      */
     private Type determineType(List<Card> cards) {
-        if (cards.size() == 1) return Type.SINGLE;
-        if (cards.size() == 2 && cards.get(0).getRank() == cards.get(1).getRank()) return Type.PAIR;
+        int n = cards.size();
+        if (n == 1) return Type.SINGLE;
+
+        // ジョーカーをワイルドカードとして扱うため、まずジョーカー数と非ジョーカーカードを分離
+        long jokers = cards.stream().filter(c -> c.getRank() == Card.Rank.JOKER).count();
+        List<Card> nonJokers = cards.stream().filter(c -> c.getRank() != Card.Rank.JOKER).collect(java.util.stream.Collectors.toList());
+
+        // ペア/トリプル/クアドラプルの判定: 非ジョーカーが同ランクで、ジョーカーで埋められる
+        if (n >= 2 && n <= 4) {
+            if (nonJokers.isEmpty()) {
+                // すべてジョーカー -> 何でも可能だが、サイズに応じてセットとみなす
+                if (n == 2) return Type.PAIR;
+                if (n == 3) return Type.TRIPLE;
+                if (n == 4) return Type.QUADRUPLE;
+            } else {
+                boolean sameRank = nonJokers.stream().allMatch(c -> c.getRank() == nonJokers.get(0).getRank());
+                if (sameRank) {
+                    // ジョーカーで残りを満たせばセットになる
+                    if (nonJokers.size() + jokers == n) {
+                        if (n == 2) return Type.PAIR;
+                        if (n == 3) return Type.TRIPLE;
+                        if (n == 4) return Type.QUADRUPLE;
+                    }
+                }
+            }
+        }
+
+        // 階段判定（ジョーカーを穴埋めとして扱う）
         if (isValidSequence(cards)) return Type.SEQUENCE;
-        if (cards.size() == 3 && cards.stream().allMatch(c -> c.getRank() == cards.get(0).getRank())) return Type.TRIPLE;
-        if (cards.size() == 4 && cards.stream().allMatch(c -> c.getRank() == cards.get(0).getRank())) return Type.QUADRUPLE;
-        
+
         throw new IllegalArgumentException("不正なカード構成です");
     }
     
@@ -86,48 +110,65 @@ public class Move {
             case SINGLE:
                 return cards.size() == 1;
             case PAIR:
-                return cards.size() == 2 && 
-                       cards.get(0).getRank() == cards.get(1).getRank();
+                if (cards.size() != 2) return false;
+                return canFormSet(cards, 2);
             case TRIPLE:
-                return cards.size() == 3 && 
-                       cards.stream().allMatch(c -> c.getRank() == cards.get(0).getRank());
+                if (cards.size() != 3) return false;
+                return canFormSet(cards, 3);
             case QUADRUPLE:
-                return cards.size() == 4 && 
-                       cards.stream().allMatch(c -> c.getRank() == cards.get(0).getRank());
+                if (cards.size() != 4) return false;
+                return canFormSet(cards, 4);
             case SEQUENCE:
                 return isValidSequence(cards);
         }
         return false;
+    }
+
+    // 指定サイズのセット（ペア/トリプル/四つ子）をジョーカーを使って作れるか
+    private boolean canFormSet(List<Card> cards, int size) {
+        long jokers = cards.stream().filter(c -> c.getRank() == Card.Rank.JOKER).count();
+        List<Card> nonJokers = cards.stream().filter(c -> c.getRank() != Card.Rank.JOKER).collect(java.util.stream.Collectors.toList());
+        if (nonJokers.isEmpty()) return true; // すべてジョーカーで埋められる
+        boolean sameRank = nonJokers.stream().allMatch(c -> c.getRank() == nonJokers.get(0).getRank());
+        return sameRank && (nonJokers.size() + jokers == size);
     }
     
     /**
      * 階段として有効かチェック
      */
     private boolean isValidSequence(List<Card> cards) {
-    if (cards.size() < 3) return false;
+    int n = cards.size();
+    if (n < 3) return false;
 
-    // スートの一致チェック
-    Suit firstSuit = cards.get(0).getSuit();
-    for (Card c : cards) {
-        if (c.getSuit() != firstSuit) {
-            return false;
+    long jokers = cards.stream().filter(c -> c.getRank() == Card.Rank.JOKER).count();
+    List<Card> nonJokers = cards.stream().filter(c -> c.getRank() != Card.Rank.JOKER).collect(java.util.stream.Collectors.toList());
+
+    // 非ジョーカーのスートは一致している必要がある（非ジョーカーが存在する場合）
+    if (!nonJokers.isEmpty()) {
+        Card.Suit suit = nonJokers.get(0).getSuit();
+        for (Card c : nonJokers) {
+            if (c.getSuit() != suit) return false;
         }
     }
 
-    // ランクの値でソート
-    List<Integer> ranks = cards.stream()
-            .map(c -> c.getRank().getValue())
-            .sorted()
-            .collect(Collectors.toList());
+    // 非ジョーカーのランク集合を取得
+    java.util.Set<Integer> nonRanks = nonJokers.stream().map(c -> c.getRank().getValue()).collect(java.util.stream.Collectors.toSet());
 
-    // 連続しているかチェック
-    for (int i = 1; i < ranks.size(); i++) {
-        if (ranks.get(i) != ranks.get(i - 1) + 1) {
-            return false;
+    // 試行: 連続列の開始位置を可能な範囲で走査して、非ジョーカーがその列に含まれるかを確認
+    int minStart = 3; // THREE
+    int maxStart = Card.Rank.TWO.getValue() - (n - 1); // 最大開始値
+
+    for (int start = minStart; start <= maxStart; start++) {
+        java.util.Set<Integer> window = new java.util.HashSet<>();
+        for (int i = 0; i < n; i++) window.add(start + i);
+
+        if (window.containsAll(nonRanks)) {
+            // 非ジョーカーのランクはこのウィンドウに含まれる -> ジョーカーで穴埋め可能
+            return true;
         }
     }
 
-    return true;
+    return false;
 }
     
     /**
@@ -180,10 +221,45 @@ public class Move {
      * 最も強いランクの値を取得
      */
     public int getHighestRankValue() {
-        return cards.stream()
-                .mapToInt(c -> c.getRank().getValue())
-                .max()
-                .orElse(0);
+        // ジョーカーを任意に割り当てて最も有利になるランク値を返す
+        long jokers = cards.stream().filter(c -> c.getRank() == Card.Rank.JOKER).count();
+        List<Card> nonJokers = cards.stream().filter(c -> c.getRank() != Card.Rank.JOKER).collect(java.util.stream.Collectors.toList());
+        int n = cards.size();
+
+        // セット（同ランク）として評価できる場合は、そのランクを返す（非ジョーカーがいればそのランク、なければ TWO）
+        boolean canBeSet = false;
+        if (n >= 2 && n <= 4) {
+            if (nonJokers.isEmpty()) {
+                canBeSet = true;
+            } else {
+                boolean sameRank = nonJokers.stream().allMatch(c -> c.getRank() == nonJokers.get(0).getRank());
+                if (sameRank && nonJokers.size() + jokers == n) canBeSet = true;
+            }
+        }
+
+        if (canBeSet) {
+            if (nonJokers.isEmpty()) return Card.Rank.TWO.getValue();
+            return nonJokers.get(0).getRank().getValue();
+        }
+
+        // 階段として扱う場合: ジョーカーを最大の端に割り当てて最も高い終端値を返す
+        // 非ジョーカーのランク集合
+        java.util.Set<Integer> nonRanks = nonJokers.stream().map(c -> c.getRank().getValue()).collect(java.util.stream.Collectors.toSet());
+        int bestEnd = 0;
+        int minStart = 3;
+        int maxStart = Card.Rank.TWO.getValue() - (n - 1);
+        for (int start = minStart; start <= maxStart; start++) {
+            java.util.Set<Integer> window = new java.util.HashSet<>();
+            for (int i = 0; i < n; i++) window.add(start + i);
+            if (window.containsAll(nonRanks)) {
+                bestEnd = Math.max(bestEnd, start + n - 1);
+            }
+        }
+
+        if (bestEnd > 0) return bestEnd;
+
+        // フォールバック: 最大の非ジョーカー値
+        return nonJokers.stream().mapToInt(c -> c.getRank().getValue()).max().orElse(0);
     }
     
     public Type getType() { return type; }

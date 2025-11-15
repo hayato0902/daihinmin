@@ -385,16 +385,25 @@ public class GameEngine {
     }
     
     /**
-     * 52枚のデッキを作成
+     * 52枚のデッキを作成 + ジョーカーカード
+     * 標準デッキ（52枚）にジョーカーカード（1-2枚）を追加可能
      */
     private List<Card> createDeck() {
         List<Card> deck = new ArrayList<>();
         
+        // 標準デッキ: 各スート 13 枚（3 ～ A, 2）
         for (Card.Suit suit : Card.Suit.values()) {
             for (Card.Rank rank : Card.Rank.values()) {
+                // ジョーカーはスートを持たないため、ここでは追加しない
+                if (rank == Card.Rank.JOKER) continue;
                 deck.add(new Card(suit, rank));
             }
         }
+        
+        // ジョーカーカードを追加（オプション）
+        // 標準的には 1～2 枚のジョーカーをゲームに含める
+        deck.add(new Card(null, Card.Rank.JOKER));  // ジョーカー 1 枚
+        // deck.add(new Card(null, Card.Rank.JOKER));  // ジョーカー 2 枚目（必要に応じて有効化）
         
         return deck;
     }
