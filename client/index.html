@@ -510,6 +510,17 @@
           
           container.appendChild(rowDiv);
         });
+
+        // Enterキーで選択中のカードを出す（手札エリアにフォーカス時）
+        // 同じリスナーが重複しないように onkeydown を上書き設定
+        container.onkeydown = (e) => {
+          if (e.key === 'Enter' && selectedCards.length > 0) {
+            e.preventDefault();
+            sendPlay(selectedCards);
+          }
+        };
+        // 手札エリアにフォーカスできるようにする
+        container.tabIndex = 0;
       }
 
       /**
@@ -1303,23 +1314,29 @@
             cardsToPlay = input.split(",").map(c => c.trim()).filter(c => c.length > 0);
           }
         }
-
-        if (ws && ws.readyState === WebSocket.OPEN && currentRoomId && cardsToPlay.length > 0) {
-          // カンマ区切りの形式をSINGLE:,PAIR:などの形式に変換
-          const move = formatMove(cardsToPlay.join(','));
-          // JSON形式でメッセージを送信
-          const msg = {
-            type: "PLAY",
-            roomId: currentRoomId,
-            move: move
-          };
-          const msgJson = JSON.stringify(msg);
-          ws.send(msgJson);
-          log(`送信: ${msgJson}`);
-          document.getElementById("moveInput").value = "";
-        } else {
+        // 共通送信関数経由で送る
+        if (!sendPlay(cardsToPlay)) {
           log("カードを選択してください", "error");
         }
+      }
+
+      // 共通: 指定カード配列をサーバに送信
+      function sendPlay(cardsArray) {
+        if (!cardsArray || cardsArray.length === 0) return false;
+        if (!(ws && ws.readyState === WebSocket.OPEN && currentRoomId)) return false;
+
+        const move = formatMove(cardsArray.join(','));
+        const msg = { type: "PLAY", roomId: currentRoomId, move };
+        const msgJson = JSON.stringify(msg);
+        ws.send(msgJson);
+        log(`送信: ${msgJson}`);
+
+        // 入力欄と選択状態をクリアして再描画
+        const moveInputEl = document.getElementById("moveInput");
+        if (moveInputEl) moveInputEl.value = "";
+        selectedCards = [];
+        renderHand();
+        return true;
       }
 
       function formatMove(input) {
@@ -1858,6 +1875,16 @@
       // ページ読み込み時にカスタムルールセットを読み込み
       document.addEventListener('DOMContentLoaded', function() {
         updateRuleSetSelect();
+        // 入力欄でEnterを押したら出す
+        const moveInput = document.getElementById('moveInput');
+        if (moveInput) {
+          moveInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              playMove();
+            }
+          });
+        }
       });
     </script>
   </body>
