@@ -434,32 +434,33 @@ public class GameEngine {
     String currentPlayer = context.getCurrentPlayerId();
     int currentIndex = playerOrder.indexOf(currentPlayer);
 
-    int skipCount = context.getSkipCount(); // contextに残っているスキップ数
+    int skipCount = context.getSkipCount();
     int playersChecked = 0;
 
     while (playersChecked < playerOrder.size()) {
-        currentIndex = (currentIndex + 1) % playerOrder.size();
+        // reverseActiveなら逆方向
+        if (context.isReverseActive()) {
+            currentIndex = (currentIndex - 1 + playerOrder.size()) % playerOrder.size();
+        } else {
+            currentIndex = (currentIndex + 1) % playerOrder.size();
+        }
         String nextPlayer = playerOrder.get(currentIndex);
 
-        // 上がっていない＆手札が残っている
         if (!context.getFinishedPlayers().contains(nextPlayer)
             && !context.getPlayerHands().get(nextPlayer).isEmpty()) {
 
             if (skipCount > 0) {
-                // スキップ処理
                 context.setPlayerLastAction(nextPlayer, "Pass");
                 context.incrementPassCount();
                 logger.info("プレイヤー {} は自動パスされました", nextPlayer);
-                skipCount--; // 残りスキップを減らす
-                context.setSkipCount(skipCount); // contextに保持
+                skipCount--;
+                context.setSkipCount(skipCount);
             } else {
-                // スキップが残っていなければこのプレイヤーにターン
                 context.setCurrentPlayerId(nextPlayer);
-                context.setSkipCount(0); // スキップ使い切った
+                context.setSkipCount(0);
                 break;
             }
         }
-
         playersChecked++;
     }
 }

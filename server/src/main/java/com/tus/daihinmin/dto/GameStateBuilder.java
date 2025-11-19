@@ -128,7 +128,8 @@ public class GameStateBuilder {
         return new GameStatus(
                 context.isRevolutionActive(),
                 context.isJBackActive(),
-                context.isSequenceActive()
+                context.isSequenceActive(),
+                context.isReverseActive()
         );
     }
     
@@ -222,6 +223,11 @@ public class GameStateBuilder {
         // 11バック
         if (result.isJBackTriggered()) {
             events.add(new GameEvent("JBACK", "11バック発動！", playerId));
+        }
+
+        // 9リバース
+        if (result.isReverseTriggered()) {
+            events.add(new GameEvent("REVERSE", "9リバース発動！", playerId));
         }
         
         // 8切り
