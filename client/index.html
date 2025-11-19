@@ -184,6 +184,9 @@
       .bg-green-800\/50 { background-color: rgba(22, 101, 52, 0.5); }
       .font-semibold { font-weight: 600; }
       .w-full { width: 100%; }
+      /* プレイ可能カードの視覚ハイライト */
+      .playable-hint { box-shadow: 0 0 0 3px #16a34a inset, 0 0 6px rgba(22,163,74,0.6); }
+      .playable-hint:hover { box-shadow: 0 0 0 3px #22c55e inset, 0 0 8px rgba(34,197,94,0.7); }
     </style>
   </head>
   <body>
@@ -379,6 +382,40 @@
       let gameFinished = false; // ゲーム終了フラグ
       let selectedCards = []; // 選択中のカード配列
       let playerCardsCount = {}; // 各プレイヤーの残りカード数 {playerId: count}
+      let lastFieldCards = []; // 直近の場カード
+
+      // ========== プレイ可能カード判定ロジック ==========
+      function normRank(r){ return r === '10' ? 'T' : r; }
+      function rankIndex(r){ return RANKS.indexOf(normRank(r)); }
+      /**
+       * 現在の場と状態から手札のプレイ可能カード集合を返す（簡易版）
+       * ・場が空: 全カード
+       * ・同ランク複数枚: 同枚数以上保持かつ(通常:ランクが大きい / 逆転時:ランクが小さい)
+       * ・複合/階段などは未対応（必要なら後で拡張）
+       */
+      function computePlayableCards(hand, fieldCards, status){
+        if (!hand || hand.length === 0) return new Set();
+        if (!fieldCards || fieldCards.length === 0) return new Set(hand);
+        const parsedField = fieldCards.map(c => parseCard(c));
+        const ranks = [...new Set(parsedField.map(p => normRank(p.rank)))];
+        if (ranks.length !== 1){
+          return new Set(); // 階段などは現状ハイライト無し
+        }
+        const fieldRank = ranks[0];
+        const fieldCount = fieldCards.length;
+        const inverted = status && (status.revolution || status.jback);
+        const handRankCounts = {};
+        hand.forEach(c => { const nr = normRank(parseCard(c).rank); handRankCounts[nr] = (handRankCounts[nr]||0)+1; });
+        const playable = new Set();
+        Object.entries(handRankCounts).forEach(([r,cnt]) => {
+          if (cnt >= fieldCount){
+            const diff = rankIndex(r) - rankIndex(fieldRank);
+            const ok = inverted ? diff < 0 : diff > 0;
+            if (ok){ hand.filter(card => normRank(parseCard(card).rank) === r).forEach(card => playable.add(card)); }
+          }
+        });
+        return playable;
+      }
 
       // ========== ユーティリティ関数 ==========
       /**
@@ -493,6 +530,8 @@
           rows.push(myHand.slice(i, i + cardsPerRow));
         }
 
+        // プレイ可能カード集合（状況によるハイライト）
+        const playableSet = computePlayableCards(myHand, lastFieldCards, gameStatus);
         // 各行を作成
         rows.forEach((rowCards, rowIndex) => {
           const rowDiv = document.createElement('div');
@@ -504,6 +543,10 @@
             cardWrapper.style.cssText = `margin-left: ${cardIndex === 0 ? '0' : '-3rem'};`; // カードをオーバーラップ
             
             const cardElement = createCardElement(card, isSelected, handleCardClick);
+            if (playableSet.has(card)) {
+              cardElement.classList.add('playable-hint');
+              cardElement.title = '出せるカード';
+            }
             cardWrapper.appendChild(cardElement);
             rowDiv.appendChild(cardWrapper);
           });
@@ -1143,10 +1186,14 @@
         // 場の情報を更新
         if (state.field && state.field.cards && state.field.cards.length > 0) {
           renderField(state.field);
+          lastFieldCards = state.field.cards.slice();
           log(`${state.field.playerName} が ${state.field.cards.join(', ')} を出しました`);
         } else {
           renderField(null);
+          lastFieldCards = [];
         }
+        // 場更新後に手札ハイライトを再評価
+        renderHand();
         
         // ゲームステータスを更新
         if (state.gameStatus) {
