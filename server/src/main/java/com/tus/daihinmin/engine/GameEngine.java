@@ -212,6 +212,11 @@ public class GameEngine {
                 
                 // 効果フラグの取得
                 revolutionTriggered = afterPlayResult.hasTriggeredRule("revolution");
+                // reverseルールが発動していればフラグを立てる
+                reverseTriggered = onPlayResult.hasTriggeredRule("reverse") || afterPlayResult.hasTriggeredRule("reverse");
+                if (reverseTriggered) {
+                    logger.info("リバース効果が発動（ルールエンジン経路）: 新状態={}", context.isReverseActive());
+                }
                 eightCutTriggered = ruleContext.shouldClearField();
                 skipTriggered = ruleContext.shouldSkipNextPlayer();
                 skipCount = ruleContext.getSkipCount();
