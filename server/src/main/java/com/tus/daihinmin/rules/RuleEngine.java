@@ -118,6 +118,7 @@ public class RuleEngine {
      * @param consecutivePasses 連続パス数
      * @param revolutionActive 革命状態
      * @param jBackActive Jバック状態
+     * @param reverseActive 逆回り状態
      * @param sequenceActive シーケンス状態
      * @return 生成されたRuleContext
      */
@@ -132,6 +133,7 @@ public class RuleEngine {
             int consecutivePasses,
             boolean revolutionActive,
             boolean jBackActive,
+            boolean reverseActive,
             boolean sequenceActive) {
         
         return new RuleContext.Builder()
@@ -145,6 +147,7 @@ public class RuleEngine {
                 .consecutivePasses(consecutivePasses)
                 .revolutionActive(revolutionActive)
                 .jBackActive(jBackActive)
+                .reverseActive(reverseActive)
                 .sequenceActive(sequenceActive)
                 .build();
     }
