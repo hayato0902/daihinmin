@@ -45,7 +45,8 @@ public class Card {
         QUEEN(12, "Q"),
         KING(13, "K"),
         ACE(14, "A"),
-        TWO(15, "2");  // 大富豪では2が最強
+        TWO(15, "2"),  // 大富豪では2が最強
+        JOKER(16, "X");  // ワイルドカード
         
         private final int value;
         private final String code;
@@ -80,23 +81,33 @@ public class Card {
     public Rank getRank() { return rank; }
     
     /**
-     * カードの文字列表現（例: "AS" = エースのスペード）
+     * カードの文字列表現（例: "AS" = エースのスペード、"JK" = ジョーカー）
      */
     @Override
     public String toString() {
+        // ジョーカーはスート不要
+        if (rank == Rank.JOKER) {
+            return "JK";
+        }
         return rank.getCode() + suit.getCode();
     }
     
     /**
-     * 文字列からカードを作成（例: "AS" → エースのスペード）
+     * 文字列からカードを作成（例: "AS" → エースのスペード、"JK" → ジョーカー）
      */
     public static Card fromString(String cardStr) {
-        if (cardStr == null || cardStr.length() != 2) {
+        if (cardStr == null || cardStr.length() < 2) {
             throw new IllegalArgumentException("Invalid card string: " + cardStr);
         }
         
-        String rankCode = cardStr.substring(0, 1);
-        String suitCode = cardStr.substring(1, 2);
+        // ジョーカー判定（"JK", "JOKER", "*", "X" など）
+        if (cardStr.equals("JK") || cardStr.equals("JOKER") || cardStr.equals("*") || cardStr.equals("X")) {
+            return new Card(null, Rank.JOKER);
+        }
+        
+        // 通常のカード: 最後の文字がスート、それ以前がランク
+        String rankCode = cardStr.substring(0, cardStr.length() - 1);
+        String suitCode = cardStr.substring(cardStr.length() - 1);
         
         return new Card(Suit.fromCode(suitCode), Rank.fromCode(rankCode));
     }
@@ -106,11 +117,17 @@ public class Card {
         if (this == obj) return true;
         if (obj == null || getClass() != obj.getClass()) return false;
         Card card = (Card) obj;
+        // ジョーカーはランクだけで判定（スート不要）
+        if (rank == Rank.JOKER && card.rank == Rank.JOKER) return true;
         return suit == card.suit && rank == card.rank;
     }
     
     @Override
     public int hashCode() {
+        // ジョーカーはスート無関係
+        if (rank == Rank.JOKER) {
+            return rank.hashCode();
+        }
         return suit.hashCode() * 31 + rank.hashCode();
     }
 }
