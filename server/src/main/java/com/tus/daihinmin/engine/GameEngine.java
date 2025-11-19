@@ -228,6 +228,11 @@ public class GameEngine {
                 
                 logger.info("ルール評価完了 - 革命={}, Jバック={}, 逆回り={}, 8切り={}, スキップ={}", 
                     revolutionTriggered, jBackTriggered, reverseTriggered, eightCutTriggered, skipTriggered);
+                // ルールでリバースが発動していた場合は、GameContext上でも確実に反映させる
+                if (reverseTriggered) {
+                    context.setReverseActive(true);
+                    logger.debug("context.reverseActive forcibly set to true due to reverseTriggered flag");
+                }
             } else {
                 // 旧システム（互換性のため残す）
                 logger.info("旧ルールシステムを使用");
@@ -573,6 +578,7 @@ public class GameEngine {
             lastPlayerId = null;
             consecutivePasses = 0;
             jBackActive = false; // Jバック効果も消える
+            reverseActive = false; // 9リバース効果も解除
         }
         
         // 順位管理メソッド
