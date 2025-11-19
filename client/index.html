@@ -1886,6 +1886,23 @@
             }
           });
         }
+
+        // Backspace でパス（テキスト入力中は無効化）
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace') {
+            const ae = document.activeElement;
+            const tag = ae && ae.tagName ? ae.tagName.toLowerCase() : '';
+            const isTyping = tag === 'input' || tag === 'textarea' || (ae && ae.isContentEditable);
+            if (isTyping) return; // 入力欄での削除は妨げない
+
+            const passBtn = document.getElementById('passBtn');
+            // ボタン有効時のみ送信（サーバ側でも検証されるが、UXのためクライアント側で抑制）
+            if (passBtn && !passBtn.disabled) {
+              e.preventDefault();
+              pass();
+            }
+          }
+        });
       });
     </script>
   </body>
