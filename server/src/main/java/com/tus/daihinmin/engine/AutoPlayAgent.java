@@ -155,7 +155,24 @@ public class AutoPlayAgent {
                 }))
                 .orElse(null);
     }
-    
+    // --- 7渡し 変更点 start (AutoPlayAgent.java に追記) ---
+/** 手札から最弱 n 枚を返す（革命/Jバックを考慮した簡易版） */
+public List<Card> pickWeakestNCards(List<Card> hand, int n, boolean revolutionActive, boolean jBackActive) {
+    if (hand == null || hand.isEmpty() || n <= 0) return new ArrayList<>();
+    List<Card> sorted = new ArrayList<>(hand);
+    // GameEngine と同じ比較基準にしておくと安全
+    sorted.sort((a, b) -> {
+        int va = a.getRank().getValue();
+        int vb = b.getRank().getValue();
+        boolean reversed = revolutionActive ^ jBackActive;
+        if (!reversed) return Integer.compare(va, vb);
+        else           return Integer.compare(vb, va);
+    });
+    if (n > sorted.size()) n = sorted.size();
+    return new ArrayList<>(sorted.subList(0, n));
+}
+// --- 7渡し 変更点 end ---
+
     /**
      * 出せる最弱の手を見つける
      */

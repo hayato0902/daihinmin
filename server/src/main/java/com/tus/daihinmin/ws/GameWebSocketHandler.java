@@ -1,6 +1,7 @@
 package com.tus.daihinmin.ws;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,6 +113,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 case "START" -> handleStart(session, params);
                 case "PLAY" -> handlePlay(session, params);
                 case "PASS" -> handlePass(session, params);
+                case "SEVEN_PASS_SELECT" -> handleSevenPassSelect(session, params);
                 case "AUTO_PLAY", "AUTO_PLAY_TOGGLE" -> handleAutoPlayToggle(session, params);
                 case "UPDATE_RULESET" -> handleUpdateRuleSet(session, params);
                 case "HEARTBEAT" -> handleHeartbeat(session, params);
@@ -604,6 +606,21 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             if (result.isGameFinished()) {
                 logger.info("ゲーム終了");
             }
+
+            if (gameContext.isAwaitingSevenPassSelection()) {
+                logger.info("7渡しのカード選択を待機: {} -> {}", playerId, gameContext.getPendingSevenPass().getTargetId());
+                if (autoPlayAgent.isAutoPlay(playerId)) {
+                    GameEngine.GameResult autoSevenPass = gameEngine.resolvePendingSevenPassAutomatically(gameContext);
+                    if (autoSevenPass.isSuccess()) {
+                        messagingService.broadcastGameState(roomId, gameContext, autoSevenPass);
+                    } else {
+                        logger.warn("自動7渡し選択に失敗: {}", autoSevenPass.getMessage());
+                        return;
+                    }
+                } else {
+                    return;
+                }
+            }
             
             // 次のプレイヤーも自動プレイかチェック
             autoPlayAgent.checkAndScheduleAutoPlay(roomId, gameContext.getCurrentPlayerId(), gameContext);
@@ -671,6 +688,52 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         } else {
             sendError(session, "INVALID_PASS", result.getMessage());
             logger.info("Invalid pass by player {} in room {}: {}", playerId, roomId, result.getMessage());
+        }
+    }
+
+    /**
+     * 7渡しのカード選択処理
+     */
+    private void handleSevenPassSelect(WebSocketSession session, Map<String, String> params) throws IOException {
+        String roomId = params.get("roomId");
+        String playerId = findPlayerIdBySession(session.getId());
+
+        if (playerId == null || playerId.equals("unknown")) {
+            sendError(session, "NOT_AUTHENTICATED", "Player not authenticated");
+            return;
+        }
+        if (roomId == null) {
+            sendError(session, "MISSING_PARAMS", "Room ID is required");
+            return;
+        }
+
+        GameEngine.GameContext gameContext = gameStateStore.get(roomId);
+        if (gameContext == null) {
+            sendError(session, "GAME_NOT_STARTED", "Game has not started");
+            return;
+        }
+
+        String cardsParam = params.get("cards");
+        List<String> cards = new ArrayList<>();
+        if (cardsParam != null && !cardsParam.trim().isEmpty()) {
+            String[] tokens = cardsParam.split(",");
+            for (String token : tokens) {
+                String trimmed = token.trim();
+                if (!trimmed.isEmpty()) {
+                    cards.add(trimmed);
+                }
+            }
+        }
+
+        GameEngine.GameResult result = gameEngine.submitSevenPassSelection(playerId, cards, gameContext);
+        if (result.isSuccess()) {
+            messagingService.broadcastGameState(roomId, gameContext, result);
+            if (!gameContext.isAwaitingSevenPassSelection()) {
+                autoPlayAgent.checkAndScheduleAutoPlay(roomId, gameContext.getCurrentPlayerId(), gameContext);
+            }
+        } else {
+            sendError(session, "SEVEN_PASS_REJECTED", result.getMessage());
+            logger.info("Seven pass selection rejected for player {} in room {}: {}", playerId, roomId, result.getMessage());
         }
     }
 

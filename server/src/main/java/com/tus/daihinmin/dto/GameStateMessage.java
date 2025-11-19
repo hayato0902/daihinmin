@@ -40,6 +40,9 @@ public class GameStateMessage {
 
     @JsonProperty("rule")
     private GameRule rule;
+
+    @JsonProperty("sevenPass")
+    private SevenPassInfo sevenPass;
     
     public GameStateMessage() {
         this.timestamp = System.currentTimeMillis();
@@ -130,6 +133,14 @@ public class GameStateMessage {
 
     public void setRule(GameRule rule) {
         this.rule = rule;
+    }
+
+    public SevenPassInfo getSevenPass() {
+        return sevenPass;
+    }
+
+    public void setSevenPass(SevenPassInfo sevenPass) {
+        this.sevenPass = sevenPass;
     }
     
     // Inner Classes
@@ -502,6 +513,96 @@ public class GameStateMessage {
         
         public void setRankTitle(String rankTitle) {
             this.rankTitle = rankTitle;
+        }
+    }
+
+    public static class SevenPassInfo {
+        @JsonProperty("pending")
+        private boolean pending;
+
+        @JsonProperty("giverId")
+        private String giverId;
+
+        @JsonProperty("giverName")
+        private String giverName;
+
+        @JsonProperty("targetId")
+        private String targetId;
+
+        @JsonProperty("targetName")
+        private String targetName;
+
+        @JsonProperty("requiredCards")
+        private int requiredCards;
+
+        @JsonProperty("canSelect")
+        private boolean canSelect;
+
+        @JsonProperty("selectableCards")
+        private List<String> selectableCards = new ArrayList<>();
+
+        public boolean isPending() {
+            return pending;
+        }
+
+        public void setPending(boolean pending) {
+            this.pending = pending;
+        }
+
+        public String getGiverId() {
+            return giverId;
+        }
+
+        public void setGiverId(String giverId) {
+            this.giverId = giverId;
+        }
+
+        public String getGiverName() {
+            return giverName;
+        }
+
+        public void setGiverName(String giverName) {
+            this.giverName = giverName;
+        }
+
+        public String getTargetId() {
+            return targetId;
+        }
+
+        public void setTargetId(String targetId) {
+            this.targetId = targetId;
+        }
+
+        public String getTargetName() {
+            return targetName;
+        }
+
+        public void setTargetName(String targetName) {
+            this.targetName = targetName;
+        }
+
+        public int getRequiredCards() {
+            return requiredCards;
+        }
+
+        public void setRequiredCards(int requiredCards) {
+            this.requiredCards = requiredCards;
+        }
+
+        public boolean isCanSelect() {
+            return canSelect;
+        }
+
+        public void setCanSelect(boolean canSelect) {
+            this.canSelect = canSelect;
+        }
+
+        public List<String> getSelectableCards() {
+            return selectableCards;
+        }
+
+        public void setSelectableCards(List<String> selectableCards) {
+            this.selectableCards = selectableCards != null ? selectableCards : new ArrayList<>();
         }
     }
 }

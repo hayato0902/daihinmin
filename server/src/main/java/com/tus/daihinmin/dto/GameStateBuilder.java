@@ -60,7 +60,8 @@ public class GameStateBuilder {
 
         
         // 自分の手札を設定
-        message.setMyHand(buildMyHand());
+        List<String> myCards = buildMyHand();
+        message.setMyHand(myCards);
         
         // 場の情報を設定
         message.setField(buildField());
@@ -73,6 +74,9 @@ public class GameStateBuilder {
         
         // イベント情報を設定
         message.setEvents(buildEvents());
+
+        // 7渡し情報を設定
+        message.setSevenPass(buildSevenPassInfo(myCards));
         
         // ゲーム終了情報を設定
         message.setGameFinished(context.isGameFinished());
@@ -249,6 +253,27 @@ public class GameStateBuilder {
         }
         
         return events;
+    }
+
+    private GameStateMessage.SevenPassInfo buildSevenPassInfo(List<String> myCards) {
+        GameContext.PendingSevenPass pending = context.getPendingSevenPass();
+        if (pending == null) {
+            return null;
+        }
+
+        GameStateMessage.SevenPassInfo info = new GameStateMessage.SevenPassInfo();
+        info.setPending(true);
+        info.setGiverId(pending.getGiverId());
+        info.setGiverName(playerNames.getOrDefault(pending.getGiverId(), "Unknown"));
+        info.setTargetId(pending.getTargetId());
+        info.setTargetName(playerNames.getOrDefault(pending.getTargetId(), "Unknown"));
+        info.setRequiredCards(pending.getRequiredCards());
+        boolean canSelect = pending.getGiverId().equals(targetPlayerId);
+        info.setCanSelect(canSelect);
+        if (canSelect && myCards != null) {
+            info.setSelectableCards(new ArrayList<>(myCards));
+        }
+        return info;
     }
     
     /**

@@ -323,6 +323,9 @@
           <div id="handContainer" style="margin-bottom: 20px;">
             <!-- 手札がここに表示されます -->
           </div>
+
+          <!-- 7渡しプロンプト -->
+          <div id="sevenPassPrompt" style="margin-bottom: 20px; display: none;"></div>
         </div>
 
         <div class="players">
@@ -381,6 +384,7 @@
       let isAutoPlay = false;
       let gameFinished = false; // ゲーム終了フラグ
       let selectedCards = []; // 選択中のカード配列
+      let sevenPassInfo = null;
       let playerCardsCount = {}; // 各プレイヤーの残りカード数 {playerId: count}
       let lastFieldCards = []; // 直近の場カード
 
@@ -534,10 +538,10 @@
         const playableSet = computePlayableCards(myHand, lastFieldCards, gameStatus);
         // 各行を作成
         rows.forEach((rowCards, rowIndex) => {
-          const rowDiv = document.createElement('div');
-          rowDiv.style.cssText = 'display: flex; justify-content: center; align-items: flex-end; gap: 0; min-height: 140px;';
-          
-          rowCards.forEach((card, cardIndex) => {
+            const rowDiv = document.createElement('div');
+            rowDiv.style.cssText = 'display: flex; justify-content: center; align-items: flex-end; gap: 0; min-height: 140px;';
+            
+            rowCards.forEach((card, cardIndex) => {
             const isSelected = selectedCards.includes(card);
             const cardWrapper = document.createElement('div');
             cardWrapper.style.cssText = `margin-left: ${cardIndex === 0 ? '0' : '-3rem'};`; // カードをオーバーラップ
@@ -555,6 +559,7 @@
           container.appendChild(rowDiv);
         });
 
+
         // Enterキーで選択中のカードを出す（手札エリアにフォーカス時）
         // 同じリスナーが重複しないように onkeydown を上書き設定
         container.onkeydown = (e) => {
@@ -565,6 +570,55 @@
         };
         // 手札エリアにフォーカスできるようにする
         container.tabIndex = 0;
+
+        renderSevenPassPrompt();
+      }
+
+      /**
+       * 7渡し情報を表示
+       */
+      function renderSevenPassPrompt() {
+        const prompt = document.getElementById('sevenPassPrompt');
+        if (!prompt) return;
+        if (!sevenPassInfo || !sevenPassInfo.pending) {
+          prompt.style.display = 'none';
+          prompt.innerHTML = '';
+          return;
+        }
+
+        prompt.style.display = 'block';
+        prompt.innerHTML = '';
+
+        const wrapper = document.createElement('div');
+        wrapper.style.cssText = 'background: #fff3cd; border: 1px solid #ffeeba; padding: 12px; border-radius: 8px;';
+
+        const giver = sevenPassInfo.giverName || sevenPassInfo.giverId;
+        const target = sevenPassInfo.targetName || sevenPassInfo.targetId;
+        const title = document.createElement('p');
+        title.style.cssText = 'margin: 0 0 8px 0; font-weight: bold;';
+        title.textContent = `7渡し: ${giver} → ${target} (${sevenPassInfo.requiredCards}枚)`;
+        wrapper.appendChild(title);
+
+        if (sevenPassInfo.canSelect) {
+          const detail = document.createElement('p');
+          detail.style.cssText = 'margin: 0 0 12px 0;';
+          detail.textContent = `カードを選び「渡す」を押してください (${selectedCards.length}/${sevenPassInfo.requiredCards})`;
+          wrapper.appendChild(detail);
+
+          const submitBtn = document.createElement('button');
+          submitBtn.id = 'sevenPassSubmitBtn';
+          submitBtn.textContent = '選択したカードを渡す';
+          submitBtn.onclick = submitSevenPassSelection;
+          wrapper.appendChild(submitBtn);
+        } else {
+          const waiting = document.createElement('p');
+          waiting.style.margin = '0';
+          waiting.textContent = `${giver}がカード選択中です…`;
+          wrapper.appendChild(waiting);
+        }
+
+        prompt.appendChild(wrapper);
+
       }
 
       /**
@@ -1182,6 +1236,13 @@
         myHand = state.myHand || [];
         selectedCards = [];
         renderHand();
+        sevenPassInfo = state.sevenPass || null;
+        renderSevenPassPrompt();
+        if (sevenPassInfo && sevenPassInfo.pending) {
+          const giverName = sevenPassInfo.giverName || sevenPassInfo.giverId;
+          const targetName = sevenPassInfo.targetName || sevenPassInfo.targetId;
+          log(`7渡し待機: ${giverName} → ${targetName} (${sevenPassInfo.requiredCards}枚)`);
+        }
         
         // 場の情報を更新
         if (state.field && state.field.cards && state.field.cards.length > 0) {
@@ -1350,7 +1411,38 @@
         }
       }
 
+      function submitSevenPassSelection() {
+        if (!sevenPassInfo || !sevenPassInfo.canSelect) {
+          return;
+        }
+        if (selectedCards.length !== sevenPassInfo.requiredCards) {
+          alert(`7渡しでは${sevenPassInfo.requiredCards}枚を選択してください。`);
+          return;
+        }
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          alert('WebSocket未接続です');
+          return;
+        }
+        if (!currentRoomId) {
+          alert('部屋に参加していません');
+          return;
+        }
+        const msg = {
+          type: "SEVEN_PASS_SELECT",
+          roomId: currentRoomId,
+          cards: selectedCards.join(",")
+        };
+        ws.send(JSON.stringify(msg));
+        log(`7渡しカード送信: ${selectedCards.join(", ")}`);
+        selectedCards = [];
+        renderHand();
+      }
+
       function playMove() {
+        if (sevenPassInfo && sevenPassInfo.pending && sevenPassInfo.canSelect) {
+          alert('先に7渡しで渡すカードを選択してください');
+          return;
+        }
         // 選択されたカードがあればそれを使用、なければ入力フィールドを使用
         let cardsToPlay = [];
         
@@ -1395,6 +1487,10 @@
             .join(",");
         }
       function pass() {
+        if (sevenPassInfo && sevenPassInfo.pending) {
+          alert('7渡しの処理が完了するまでパスできません');
+          return;
+        }
         if (ws && ws.readyState === WebSocket.OPEN && currentRoomId) {
           // JSON形式でメッセージを送信
           const msg = {
