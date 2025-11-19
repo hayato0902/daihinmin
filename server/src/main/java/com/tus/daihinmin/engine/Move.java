@@ -99,6 +99,29 @@ public class Move {
 
         throw new IllegalArgumentException("不正なカード構成です");
     }
+
+    /**
+     * 指定ランクのカード枚数をカウント
+     */
+    public int countRank(Card.Rank rank) {
+        if (rank == null) {
+            return 0;
+        }
+        int count = 0;
+        for (Card card : cards) {
+            if (card.getRank() == rank) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 7を含む枚数
+     */
+    public int countSevens() {
+        return countRank(Card.Rank.SEVEN);
+    }
     
     /**
      * この手が有効かチェック
@@ -264,24 +287,7 @@ public class Move {
     
     public Type getType() { return type; }
     public List<Card> getCards() { return new ArrayList<>(cards); }
-    public boolean isRevolution() { return isRevolution; }
-// --- 7渡し 変更点 start (Move.java に追記) ---
-    public int countSevens() {
-        return countRank(this.cards, Card.Rank.SEVEN);
-    }
-
-/** 指定ランクの枚数を数える */
-    public static int countRank(List<Card> cards, Card.Rank rank) {
-        int c = 0;
-        if (cards == null) return 0;
-        for (Card cd : cards) {
-            if (cd.getRank() == rank) c++;
-        }
-    return c;
-    }
-// --- 7渡し 変更点 end ---
-    
-    
+    public boolean isRevolution() { return isRevolution; } 
     
     @Override
     public String toString() {

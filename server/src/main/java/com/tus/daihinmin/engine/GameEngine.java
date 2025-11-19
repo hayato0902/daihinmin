@@ -2,6 +2,7 @@ package com.tus.daihinmin.engine;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -123,6 +124,10 @@ public class GameEngine {
     public GameResult applyMove(String playerId, String moveStr, GameContext context) {
         if (!playerId.equals(context.getCurrentPlayerId())) {
             return new GameResult(false, "It's not your turn");
+        }
+        
+        if (context.isAwaitingSevenPassSelection()) {
+            return new GameResult(false, "Complete pending seven pass selection before playing");
         }
         
         if (!isLegalMove(moveStr, context)) {
@@ -268,172 +273,305 @@ public class GameEngine {
                     logger.info("スキップ効果発動！{} 人スキップされます。", skipCount);
                 }
             }
-                        handleSevenPassing(context, playerId, move); // ←ここ！
-            
-            // 手札が0枚になったかチェック
-            boolean playerFinished = false;
-            boolean gameFinished = false;
-            Integer playerRank = null;
-            logger.info("手札チェック: プレイヤー {} の手札サイズ = {}", playerId, playerHand.size());
-            if (playerHand.isEmpty()) {
-                playerRank = context.getNextRank();
-                context.setPlayerRanking(playerId, playerRank);
-                context.addFinishedPlayer(playerId);
-                playerFinished = true;
-                logger.info("プレイヤー {} が {}位で終了", playerId, playerRank);
-                
-                // 残り1人になったら終了
-                if (context.getActivePlayers() <= 1) {
-                    // 残っているプレイヤーに最終順位を付与
-                    for (String pid : context.getPlayerOrder()) {
-                        if (!context.getPlayerRankings().containsKey(pid)) {
-                            int rank = context.getNextRank();
-                            context.setPlayerRanking(pid, rank);
-                            logger.info("最後のプレイヤー {} に {}位を付与", pid, rank);
-                        }
-                    }
-                    context.setGameFinished(true);
-                    gameFinished = true;
-                    logger.info("ゲーム終了");
-                }
-            }
-            
-            if (eightCutTriggered) {
-                // 8切り：場を流して同じプレイヤーが続行
-                context.clearField();
-                // 現在のプレイヤーはそのまま
-                String message = "8-cut! Field cleared, same player continues";
-                if (playerFinished) {
-                    if (gameFinished) {
-                        message = String.format("Player finished! Rank: %d. Game finished! 8-cut activated.", playerRank);
-                    } else {
-                        message = String.format("Player finished! Rank: %d. 8-cut activated.", playerRank);
-                    }
-                }
-                return new GameResult(true, message, jBackTriggered, true, revolutionTriggered, playerFinished, gameFinished, playerRank,skipTriggered, skipCount);
-            } else {
-                // 次のプレイヤーに手番を移す
-                advanceTurn(context);
-            }
-            
-            String message = "Move applied successfully";
-            if (playerFinished) {
-                if (gameFinished) {
-                    message = String.format("Player finished! Rank: %d. Game finished!", playerRank);
-                } else {
-                    message = String.format("Player finished! Rank: %d", playerRank);
-                }
-            }
-            // スキップ効果があればメッセージに追加
-            if (skipTriggered) {
-                message += String.format(" Skip effect activated! %d player(s) will be skipped.", skipCount);
+            GameContext.PendingSevenPass pendingSevenPass = prepareSevenPassIfNeeded(
+                context,
+                playerId,
+                move,
+                jBackTriggered,
+                eightCutTriggered,
+                revolutionTriggered,
+                skipTriggered,
+                skipCount
+            );
+
+            if (pendingSevenPass != null) {
+                String messageText = String.format(
+                    "Select %d card(s) to pass",
+                    pendingSevenPass.getRequiredCards()
+                );
+                return new GameResult(
+                    true,
+                    messageText,
+                    jBackTriggered,
+                    eightCutTriggered,
+                    revolutionTriggered,
+                    false,
+                    false,
+                    null,
+                    skipTriggered,
+                    skipCount,
+                    true,
+                    pendingSevenPass.getTargetId(),
+                    pendingSevenPass.getRequiredCards()
+                );
             }
 
-            
-            return new GameResult(true, message, jBackTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount);
+            return finalizeTurn(
+                context,
+                playerId,
+                jBackTriggered,
+                eightCutTriggered,
+                revolutionTriggered,
+                skipTriggered,
+                skipCount
+            );
         } catch (Exception e) {
             return new GameResult(false, "Failed to apply move: " + e.getMessage());
         }
     }
 
 
-    // --- 7渡し 変更点 start (GameEngine クラス内に追記) ---
-/**
- * 7渡しの処理：今回の手に含まれる 7 の枚数だけ、
- * 現手番プレイヤー -> 次手番プレイヤーへカードを渡す
- */
-private void handleSevenPassing(GameContext ctx, String playerId, Move move) {
-    if (move == null || move.getCards() == null) return;
-    int passCount = move.countSevens();
-    if (passCount <= 0) return; // 7 を出していなければ何もしない
+    // --- 7渡し関連処理 start ---
+    private GameResult finalizeTurn(
+        GameContext context,
+        String playerId,
+        boolean jBackTriggered,
+        boolean eightCutTriggered,
+        boolean revolutionTriggered,
+        boolean skipTriggered,
+        int skipCount
+    ) {
+        List<Card> playerHand = context.getPlayerHands().get(playerId);
+        boolean playerFinished = false;
+        boolean gameFinished = false;
+        Integer playerRank = null;
+        logger.info("手札チェック: プレイヤー {} の手札サイズ = {}", playerId, playerHand != null ? playerHand.size() : 0);
 
-    // 次のプレイヤー
-    String targetId = getNextPlayerId(ctx, playerId);
-    if (targetId == null) return;
+        if (playerHand == null || playerHand.isEmpty()) {
+            playerRank = context.getNextRank();
+            context.setPlayerRanking(playerId, playerRank);
+            context.addFinishedPlayer(playerId);
+            playerFinished = true;
+            logger.info("プレイヤー {} が {}位で終了", playerId, playerRank);
 
-    List<Card> giverHand  = ctx.getPlayerHands().getOrDefault(playerId, new ArrayList<>());
-    List<Card> takerHand  = ctx.getPlayerHands().getOrDefault(targetId, new ArrayList<>());
+            if (context.getActivePlayers() <= 1) {
+                for (String pid : context.getPlayerOrder()) {
+                    if (!context.getPlayerRankings().containsKey(pid)) {
+                        int rank = context.getNextRank();
+                        context.setPlayerRanking(pid, rank);
+                        logger.info("最後のプレイヤー {} に {}位を付与", pid, rank);
+                    }
+                }
+                context.setGameFinished(true);
+                gameFinished = true;
+                logger.info("ゲーム終了");
+            }
+        }
 
-    // 渡すカードを選ぶ（暫定：常に最弱から）
-    List<Card> toPass = selectCardsToPass(ctx, giverHand, passCount);
+        if (eightCutTriggered) {
+            context.clearField();
+            String message = "8-cut! Field cleared, same player continues";
+            if (playerFinished) {
+                if (gameFinished) {
+                    message = String.format("Player finished! Rank: %d. Game finished! 8-cut activated.", playerRank);
+                } else {
+                    message = String.format("Player finished! Rank: %d. 8-cut activated.", playerRank);
+                }
+            }
+            return new GameResult(true, message, jBackTriggered, true, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount);
+        } else {
+            advanceTurn(context);
+        }
 
-    // 手札移動（サーバ側で厳密に管理）
-    for (Card c : toPass) {
-        // remove は equals/hashCode 実装があるので1枚ずつでOK
-        giverHand.remove(c);
-        takerHand.add(c);
+        String message = "Move applied successfully";
+        if (playerFinished) {
+            if (gameFinished) {
+                message = String.format("Player finished! Rank: %d. Game finished!", playerRank);
+            } else {
+                message = String.format("Player finished! Rank: %d", playerRank);
+            }
+        }
+        if (skipTriggered) {
+            message += String.format(" Skip effect activated! %d player(s) will be skipped.", skipCount);
+        }
+    
+        return new GameResult(true, message, jBackTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount);
     }
 
-    // 受け取り側手札を強い順/弱い順いずれかでソート（既存の初期配布と同じ基準に合わせる）
-    Collections.sort(takerHand, (a, b) -> Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
-    Collections.sort(giverHand, (a, b) -> Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
+    private GameContext.PendingSevenPass prepareSevenPassIfNeeded(
+        GameContext context,
+        String playerId,
+        Move move,
+        boolean jBackTriggered,
+        boolean eightCutTriggered,
+        boolean revolutionTriggered,
+        boolean skipTriggered,
+        int skipCount
+    ) {
+        if (move == null) {
+            return null;
+        }
+        int passCount = move.countSevens();
+        if (passCount <= 0) {
+            context.clearPendingSevenPass();
+            return null;
+        }
 
-    // 反映
-    ctx.getPlayerHands().put(playerId, giverHand);
-    ctx.getPlayerHands().put(targetId, takerHand);
+        List<Card> giverHand = context.getPlayerHands().get(playerId);
+        int available = giverHand != null ? giverHand.size() : 0;
+        if (available <= 0) {
+            logger.info("7渡し対象の手札がありません: {}", playerId);
+            return null;
+        }
+        if (passCount > available) {
+            logger.warn("7渡しの要求枚数が手札を超えています ({}>{}), 手札枚数に調整します", passCount, available);
+            passCount = available;
+        }
+        if (passCount <= 0) {
+            return null;
+        }
 
-    // クライアント通知用にメッセージ（任意）
-    // ここは既存の GameStateMessage / ログ機構に合わせて適宜
-    logger.info("[7渡し] {} -> {} へ {} 枚: {}", playerId, targetId, passCount, toPass);
+        String targetId = getNextPlayerId(context, playerId);
+        if (targetId == null) {
+            logger.warn("7渡しの対象プレイヤーが見つかりません");
+            return null;
+        }
 
-    // もし GameStateMessage にイベント配列等があるならここで push:
-    // ctx.addEventMessage(String.format("7渡し: %s が %s に %d 枚を渡した", name(playerId), name(targetId), passCount));
-}
-
-/**
- * 渡すカードの選定（最弱から n 枚）
- * 将来的に「人間はUIで選択」に差し替える時は、このメソッドだけ置き換えればOK。
- */
-private List<Card> selectCardsToPass(GameContext ctx, List<Card> hand, int n) {
-    n = Math.max(0, Math.min(n, hand.size()));
-    if (n == 0) return new ArrayList<>();
-
-    // いまの強弱（革命/Jバック）を考慮した昇順ソートで n 枚ピック
-    boolean rev   = ctx.isRevolutionActive();
-    boolean jback = ctx.isJBackActive();
-
-    List<Card> sorted = new ArrayList<>(hand);
-    sorted.sort((a, b) -> compareByCurrentStrength(a, b, rev, jback));
-
-    return new ArrayList<>(sorted.subList(0, n));
-}
-
-/**
- * 現在の強弱に基づく比較（簡易版）
- * 基本は Rank.getValue() を使い、革命時は大小反転、Jバックは（実装に合わせて）全体反転として簡略化。
- * ※ あなたの既存ルールに厳密に合わせるなら、ここを一箇所調整すれば OK。
- */
-private int compareByCurrentStrength(Card a, Card b, boolean rev, boolean jback) {
-    int va = a.getRank().getValue();
-    int vb = b.getRank().getValue();
-
-    // ここでは「Jバックは並びを反転」と単純化（プロジェクトの定義に合わせて調整可）
-    // 反転の偶奇で正負が決まるイメージ（rev xor jback）
-    boolean reversed = rev ^ jback;
-
-    if (!reversed) {
-        // 通常：小さい方が弱い
-        return Integer.compare(va, vb);
-    } else {
-        // 反転：大きい方が弱い
-        return Integer.compare(vb, va);
+        GameContext.PendingSevenPass pending = new GameContext.PendingSevenPass(
+            playerId,
+            targetId,
+            passCount,
+            jBackTriggered,
+            eightCutTriggered,
+            revolutionTriggered,
+            skipTriggered,
+            skipCount
+        );
+        context.setPendingSevenPass(pending);
+        return pending;
     }
-}
 
-// ユーティリティ：次プレイヤーIDを取得（既存の順番管理に合わせる）
-// すでに似たメソッドがあればそちらを使ってOK
-private String getNextPlayerId(GameContext ctx, String playerId) {
-    List<String> order = ctx.getPlayerOrder();
-    int idx = order.indexOf(playerId);
-    if (idx < 0) return null;
-    for (int k = 1; k <= order.size(); k++) {
-        String cand = order.get((idx + k) % order.size());
-        // 既に上がった/抜けたプレイヤーはスキップする等、あなたのルールに合わせて必要なら判定
-        return cand;
+    public GameResult submitSevenPassSelection(String playerId, List<String> cardCodes, GameContext context) {
+        if (!context.isAwaitingSevenPassSelection()) {
+            return new GameResult(false, "No pending seven pass selection");
+        }
+        if (cardCodes == null) {
+            return new GameResult(false, "No cards provided for seven pass");
+        }
+        List<Card> cards = new ArrayList<>();
+        for (String code : cardCodes) {
+            if (code == null || code.trim().isEmpty()) {
+                continue;
+            }
+            cards.add(Card.fromString(code.trim()));
+        }
+        return resolveSevenPassSelection(playerId, cards, context);
     }
-    return null;
-}
-// --- 7渡し 変更点 end ---
+
+    public GameResult resolvePendingSevenPassAutomatically(GameContext context) {
+        GameContext.PendingSevenPass pending = context.getPendingSevenPass();
+        if (pending == null) {
+            return new GameResult(false, "No pending seven pass selection");
+        }
+        List<Card> giverHand = context.getPlayerHands().get(pending.getGiverId());
+        if (giverHand == null || giverHand.isEmpty()) {
+            return new GameResult(false, "No cards available for seven pass");
+        }
+        List<Card> autoCards = selectCardsToPass(context, giverHand, pending.getRequiredCards());
+        return resolveSevenPassSelection(pending.getGiverId(), autoCards, context);
+    }
+
+    private GameResult resolveSevenPassSelection(String playerId, List<Card> selectedCards, GameContext context) {
+        GameContext.PendingSevenPass pending = context.getPendingSevenPass();
+        if (pending == null) {
+            return new GameResult(false, "No pending seven pass selection");
+        }
+        if (!pending.getGiverId().equals(playerId)) {
+            return new GameResult(false, "Seven pass selection does not belong to this player");
+        }
+        if (selectedCards == null || selectedCards.size() != pending.getRequiredCards()) {
+            return new GameResult(false, String.format("Select exactly %d card(s)", pending.getRequiredCards()));
+        }
+
+        List<Card> giverHand = context.getPlayerHands().get(playerId);
+        if (giverHand == null || !giverHand.containsAll(selectedCards)) {
+            return new GameResult(false, "Selected cards are not in hand");
+        }
+
+        transferSevenPassCards(context, playerId, pending.getTargetId(), selectedCards);
+        context.clearPendingSevenPass();
+
+        return finalizeTurn(
+            context,
+            playerId,
+            pending.isJBackTriggered(),
+            pending.isEightCutTriggered(),
+            pending.isRevolutionTriggered(),
+            pending.isSkipTriggered(),
+            pending.getSkipCount()
+        );
+    }
+
+    private void transferSevenPassCards(GameContext ctx, String playerId, String targetId, List<Card> toPass) {
+        if (toPass == null || toPass.isEmpty()) {
+            return;
+        }
+        List<Card> giverHand = ctx.getPlayerHands().getOrDefault(playerId, new ArrayList<>());
+        List<Card> takerHand = ctx.getPlayerHands().getOrDefault(targetId, new ArrayList<>());
+
+        for (Card card : toPass) {
+            if (!giverHand.remove(card)) {
+                throw new IllegalArgumentException("Failed to remove card during seven pass: " + card);
+            }
+            takerHand.add(card);
+        }
+
+        Comparator<Card> descComparator = (a, b) -> Integer.compare(b.getRank().getValue(), a.getRank().getValue());
+        takerHand.sort(descComparator);
+        giverHand.sort(descComparator);
+
+        ctx.getPlayerHands().put(playerId, giverHand);
+        ctx.getPlayerHands().put(targetId, takerHand);
+        logger.info("[7渡し] {} -> {} へ {} 枚: {}", playerId, targetId, toPass.size(), toPass);
+    }
+
+    private List<Card> selectCardsToPass(GameContext ctx, List<Card> hand, int n) {
+        if (hand == null) {
+            return new ArrayList<>();
+        }
+        n = Math.max(0, Math.min(n, hand.size()));
+        if (n == 0) return new ArrayList<>();
+
+        boolean rev = ctx.isRevolutionActive();
+        boolean jback = ctx.isJBackActive();
+
+        List<Card> sorted = new ArrayList<>(hand);
+        sorted.sort((a, b) -> compareByCurrentStrength(a, b, rev, jback));
+
+        return new ArrayList<>(sorted.subList(0, n));
+    }
+
+    private int compareByCurrentStrength(Card a, Card b, boolean rev, boolean jback) {
+        int va = a.getRank().getValue();
+        int vb = b.getRank().getValue();
+        boolean reversed = rev ^ jback;
+
+        if (!reversed) {
+            return Integer.compare(va, vb);
+        } else {
+            return Integer.compare(vb, va);
+        }
+    }
+
+    private String getNextPlayerId(GameContext ctx, String playerId) {
+        List<String> order = ctx.getPlayerOrder();
+        int idx = order.indexOf(playerId);
+        if (idx < 0 || order.isEmpty()) return null;
+
+        for (int k = 1; k <= order.size(); k++) {
+            String cand = order.get((idx + k) % order.size());
+            if (ctx.getFinishedPlayers().contains(cand)) {
+                continue;
+            }
+            List<Card> hand = ctx.getPlayerHands().get(cand);
+            if (hand == null || hand.isEmpty()) {
+                continue;
+            }
+            return cand;
+        }
+        return null;
+    }
+    // --- 7渡し関連処理 end ---
 
     /**
      * パスを処理
@@ -441,6 +579,10 @@ private String getNextPlayerId(GameContext ctx, String playerId) {
     public GameResult processPass(String playerId, GameContext context) {
         if (!playerId.equals(context.getCurrentPlayerId())) {
             return new GameResult(false, "It's not your turn");
+        }
+
+        if (context.isAwaitingSevenPassSelection()) {
+            return new GameResult(false, "Complete pending seven pass selection before passing");
         }
         
         // プレイヤーの行動を記録
@@ -579,6 +721,7 @@ private String getNextPlayerId(GameContext ctx, String playerId) {
         private Map<String, Integer> playerRankings = new HashMap<>(); // プレイヤーの順位
         private boolean gameFinished = false;
         private int skipCount = 0; // 何人スキップするか
+        private PendingSevenPass pendingSevenPass;
 
         
         // Getters and Setters
@@ -650,6 +793,10 @@ private String getNextPlayerId(GameContext ctx, String playerId) {
 
         public int getSkipCount() { return skipCount; }//スキップカウントのゲッター
         public void setSkipCount(int skipCount) { this.skipCount = skipCount; }
+        public PendingSevenPass getPendingSevenPass() { return pendingSevenPass; }
+        public void setPendingSevenPass(PendingSevenPass pendingSevenPass) { this.pendingSevenPass = pendingSevenPass; }
+        public void clearPendingSevenPass() { this.pendingSevenPass = null; }
+        public boolean isAwaitingSevenPassSelection() { return pendingSevenPass != null; }
 
         
         public void clearField() {
@@ -671,6 +818,46 @@ private String getNextPlayerId(GameContext ctx, String playerId) {
         public int getNextRank() {
             return playerRankings.size() + 1;
         }
+
+        public static class PendingSevenPass {
+            private final String giverId;
+            private final String targetId;
+            private final int requiredCards;
+            private final boolean jBackTriggered;
+            private final boolean eightCutTriggered;
+            private final boolean revolutionTriggered;
+            private final boolean skipTriggered;
+            private final int skipCount;
+
+            public PendingSevenPass(
+                String giverId,
+                String targetId,
+                int requiredCards,
+                boolean jBackTriggered,
+                boolean eightCutTriggered,
+                boolean revolutionTriggered,
+                boolean skipTriggered,
+                int skipCount
+            ) {
+                this.giverId = giverId;
+                this.targetId = targetId;
+                this.requiredCards = requiredCards;
+                this.jBackTriggered = jBackTriggered;
+                this.eightCutTriggered = eightCutTriggered;
+                this.revolutionTriggered = revolutionTriggered;
+                this.skipTriggered = skipTriggered;
+                this.skipCount = skipCount;
+            }
+
+            public String getGiverId() { return giverId; }
+            public String getTargetId() { return targetId; }
+            public int getRequiredCards() { return requiredCards; }
+            public boolean isJBackTriggered() { return jBackTriggered; }
+            public boolean isEightCutTriggered() { return eightCutTriggered; }
+            public boolean isRevolutionTriggered() { return revolutionTriggered; }
+            public boolean isSkipTriggered() { return skipTriggered; }
+            public int getSkipCount() { return skipCount; }
+        }
     }
     
     /**
@@ -688,15 +875,26 @@ private String getNextPlayerId(GameContext ctx, String playerId) {
         private final boolean playerFinished;
         private final boolean gameFinished;
         private final Integer playerRank;
+        private final boolean awaitingSevenPassSelection;
+        private final String sevenPassTargetId;
+        private final int sevenPassCount;
         
         public GameResult(boolean success, String message) {
-            this(success, message, false, false, false, false, false, null, false,0);
+            this(success, message, false, false, false, false, false, null, false,0, false, null, 0);
         }
         
         public GameResult(boolean success, String message, boolean jBackTriggered, 
                          boolean eightCutTriggered, boolean revolutionTriggered,
                          boolean playerFinished, boolean gameFinished, Integer playerRank, 
                          boolean skipTriggered ,int skipCount) {
+            this(success, message, jBackTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount, false, null, 0);
+        }
+
+        public GameResult(boolean success, String message, boolean jBackTriggered, 
+                         boolean eightCutTriggered, boolean revolutionTriggered,
+                         boolean playerFinished, boolean gameFinished, Integer playerRank, 
+                         boolean skipTriggered ,int skipCount, boolean awaitingSevenPassSelection,
+                         String sevenPassTargetId, int sevenPassCount) {
             this.success = success;
             this.message = message;
             this.jBackTriggered = jBackTriggered;
@@ -707,6 +905,9 @@ private String getNextPlayerId(GameContext ctx, String playerId) {
             this.playerRank = playerRank;
             this.skipTriggered = skipTriggered;
             this.skipCount = skipCount;
+            this.awaitingSevenPassSelection = awaitingSevenPassSelection;
+            this.sevenPassTargetId = sevenPassTargetId;
+            this.sevenPassCount = sevenPassCount;
         }
         
         public boolean isSuccess() { return success; }
@@ -719,5 +920,8 @@ private String getNextPlayerId(GameContext ctx, String playerId) {
         public boolean isPlayerFinished() { return playerFinished; }
         public boolean isGameFinished() { return gameFinished; }
         public Integer getPlayerRank() { return playerRank; }
+        public boolean isAwaitingSevenPassSelection() { return awaitingSevenPassSelection; }
+        public String getSevenPassTargetId() { return sevenPassTargetId; }
+        public int getSevenPassCount() { return sevenPassCount; }
     }
 }
