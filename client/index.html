@@ -1288,10 +1288,9 @@
       function handleGameStateJson(state) {
         console.log('Received GAME_STATE:', state);
         
-        // 自分の手札を更新
+        // 自分の手札を更新（描画は後段で最新の場/ステータス反映後に一度だけ）
         myHand = state.myHand || [];
         selectedCards = [];
-        renderHand();
         sevenPassInfo = state.sevenPass || null;
         renderSevenPassPrompt();
         if (sevenPassInfo && sevenPassInfo.pending) {
@@ -1302,15 +1301,13 @@
         
         // 場の情報を更新
         if (state.field && state.field.cards && state.field.cards.length > 0) {
-          renderField(state.field);
           lastFieldCards = state.field.cards.slice();
+          renderField(state.field);
           log(`${state.field.playerName} が ${state.field.cards.join(', ')} を出しました`);
         } else {
-          renderField(null);
           lastFieldCards = [];
+          renderField(null);
         }
-        // 場更新後に手札ハイライトを再評価
-        renderHand();
         
         // ゲームステータスを更新
         if (state.gameStatus) {
@@ -1347,6 +1344,10 @@
           
           renderPlayersInfo(state.players);
         }
+
+        // すべての更新（場・ステータス・プレイヤー）適用後に一度だけ手札を描画
+        // → Jバック/革命の反転が即座にハイライトへ反映される
+        renderHand();
         
         // イベント処理
         if (state.events && state.events.length > 0) {
