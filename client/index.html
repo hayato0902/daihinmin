@@ -1110,6 +1110,9 @@
         document.getElementById("playBtn").disabled = false;
         document.getElementById("passBtn").disabled = false;
         document.getElementById("autoPlayBtn").disabled = false;
+        // ゲーム開始ボタンは一度押したら無効化
+        const startBtn = document.getElementById("startGameBtn");
+        if (startBtn) startBtn.disabled = true;
         
         // 自分の手札を設定
         if (data.myHand) {
@@ -1130,6 +1133,21 @@
             playerNames[player.playerId] = player.playerName;
             playerCardsCount[player.playerId] = player.cardCount;
           });
+
+          // ゲーム開始直後にプレイヤーとカード枚数を盤面へ即表示
+          const playersForDisplay = data.players.map(p => ({
+            id: p.playerId,
+            seat: p.seat,
+            name: p.playerName,
+            cardCount: p.cardCount,
+            isCurrentTurn: !!(data.currentPlayerName && data.currentPlayerName === p.playerName),
+            isFinished: false,
+            rankTitle: p.rankTitle || null,
+            isCpu: p.isCpu || false,
+            lastAction: null
+          }));
+          renderPlayersInfo(playersForDisplay);
+          updatePlayersDisplay();
         }
         
         // 現在のプレイヤー
