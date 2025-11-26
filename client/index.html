@@ -409,9 +409,15 @@
         const fieldCount = fieldCards.length;
         const inverted = status && (status.revolution || status.jback);
         const handRankCounts = {};
-        hand.forEach(c => { const nr = normRank(parseCard(c).rank); handRankCounts[nr] = (handRankCounts[nr]||0)+1; });
+        hand.forEach(c => {
+          const pr = parseCard(c).rank;
+          if (pr === 'JOKER') return; // ハイライト判定からジョーカーは除外（場が空のときは全カード扱い）
+          const nr = normRank(pr);
+          handRankCounts[nr] = (handRankCounts[nr]||0)+1;
+        });
         const playable = new Set();
         Object.entries(handRankCounts).forEach(([r,cnt]) => {
+          if (r === 'JOKER') return;
           if (cnt >= fieldCount){
             const diff = rankIndex(r) - rankIndex(fieldRank);
             const ok = inverted ? diff < 0 : diff > 0;
@@ -422,6 +428,12 @@
       }
 
       // ========== ユーティリティ関数 ==========
+      // ジョーカー判定（サーバは主に "JK" を使用。互換で "JOKER" "*" "X" も対応）
+      function isJokerCardStr(cardStr){
+        if (!cardStr) return false;
+        const s = String(cardStr).trim().toUpperCase();
+        return s === 'JK' || s === 'JOKER' || s === '*' || s === 'X';
+      }
       /**
        * カード文字列をパースしてランクとスートを取得
        * @param {string} card - カード文字列 (例: "7H", "10S", "KD")
@@ -430,6 +442,10 @@
       function parseCard(card) {
         if (!card || card.length < 2) {
           return { rank: '?', suit: '?' };
+        }
+        // ジョーカーは特別扱い
+        if (isJokerCardStr(card)) {
+          return { rank: 'JOKER', suit: '*' };
         }
         // 末尾1文字がスート、それ以外がランク
         const suit = card.slice(-1);
@@ -460,6 +476,28 @@
        */
       function createCardElement(card, isSelected, onCardClick) {
         const { rank, suit } = parseCard(card);
+        // Jokerは専用デザインで明確化
+        if (rank === 'JOKER') {
+          const jokerDiv = document.createElement('div');
+          jokerDiv.className = `relative w-20 h-28 rounded-lg shadow-md cursor-pointer transition-transform duration-200 ease-in-out ${
+            isSelected ? 'transform -translate-y-4 shadow-lg ring-2 ring-yellow-400' : 'hover:-translate-y-2'
+          }`;
+          jokerDiv.style.background = 'linear-gradient(135deg,#6d28d9,#9333ea)';
+          jokerDiv.style.color = 'white';
+          jokerDiv.style.border = '2px solid #f59e0b';
+
+          jokerDiv.innerHTML = `
+            <div class="absolute top-1 left-2 text-xl font-bold" style="letter-spacing:1px">JOKER</div>
+            <div class="absolute inset-0 flex items-center justify-center" style="font-size:2.5rem">🃏</div>
+            <div class="absolute bottom-1 right-2 text-xl font-bold transform rotate-180" style="letter-spacing:1px">JOKER</div>
+          `;
+
+          if (onCardClick) {
+            jokerDiv.addEventListener('click', () => onCardClick(card));
+          }
+          return jokerDiv;
+        }
+
         const isRed = isRedCard(suit);
         const colorClass = isRed ? 'text-red-500' : 'text-black';
         const suitSymbol = SUIT_SYMBOLS_MAP[suit] || '?';
