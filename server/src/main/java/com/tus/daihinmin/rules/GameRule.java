@@ -6,6 +6,7 @@ public class GameRule {
     private boolean enableJBack;
     private boolean enableSequence;
     private boolean enableFiveSkip;
+    private boolean enableReverse;
     //private boolean enableSpade3Back; // 例：今後追加するかも
 
     public GameRule() {
@@ -14,6 +15,7 @@ public class GameRule {
         this.enableRevolution = true;
         this.enableJBack = true;
         this.enableSequence = true;
+        this.enableReverse = true;
     }
 
     // ゲッター・セッター
@@ -31,4 +33,7 @@ public class GameRule {
 
     public boolean isEnableFiveSkip() { return enableFiveSkip; }
     public void setEnableFiveSkip(boolean enableFiveSkip) { this.enableFiveSkip = enableFiveSkip; }
+    
+    public boolean isEnableReverse() { return enableReverse; }
+    public void setEnableReverse(boolean enableReverse) { this.enableReverse = enableReverse; }
 }

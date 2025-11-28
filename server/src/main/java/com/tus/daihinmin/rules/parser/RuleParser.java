@@ -283,7 +283,7 @@ public class RuleParser {
                 .enabled(true)
                 .build();
         builder.addRule(jBackRule);
-        
+
         // 5飛びルール
         Rule fiveSkipRule = new Rule.Builder()
                 .id("five_skip")
@@ -297,6 +297,20 @@ public class RuleParser {
                 .build();
         builder.addRule(fiveSkipRule);
         
+          // 9リバースルール
+        Rule reverseRule = new Rule.Builder()
+                .id("reverse")
+                .name("リバース")
+                .description("9が出されたら以降場が流れるまで逆回りにする")
+                .timing(RuleTiming.ON_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(9))
+                .addEffect(new com.tus.daihinmin.rules.effect.ReverseEffect())
+                .priority(60)
+                .enabled(true)
+                .build();
+        builder.addRule(reverseRule);
+        
+
         return builder.build();
     }
     
@@ -364,6 +378,19 @@ public class RuleParser {
                 .enabled(false)
                 .build();
         builder.addRule(fiveSkipRule);
+
+         // 9リバースルール （無効）
+        Rule reverseRule = new Rule.Builder()
+                .id("reverse")
+                .name("リバース")
+                .description("9が出されたら以降場が流れるまで逆回りにする")
+                .timing(RuleTiming.ON_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(9))
+                .addEffect(new com.tus.daihinmin.rules.effect.ReverseEffect())
+                .priority(60)
+                .enabled(false)
+                .build();
+        builder.addRule(reverseRule);
         
         return builder.build();
     }
@@ -432,6 +459,19 @@ public class RuleParser {
                 .enabled(true)
                 .build();
         builder.addRule(fiveSkipRule);
+
+        // 9リバースルール 
+        Rule reverseRule = new Rule.Builder()
+                .id("reverse")
+                .name("リバース")
+                .description("9が出されたら以降場が流れるまで逆回りにする")
+                .timing(RuleTiming.ON_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(9))
+                .addEffect(new com.tus.daihinmin.rules.effect.ReverseEffect())
+                .priority(60)
+                .enabled(true)
+                .build();
+        builder.addRule(reverseRule);
         
         return builder.build();
     }

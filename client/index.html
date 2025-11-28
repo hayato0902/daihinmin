@@ -371,11 +371,13 @@
       let gameStatus = {
         revolution: false,
         jback: false,
+        reverse: false,
         sequence: false,
         eightCut: false,
         enableEightCut: false,
         enableRevolution: false,
         enableJBack: false,
+        enableReverse: false,
         enableSequence: false,
         enableFiveSkip: false, // ← 追加するならここ
         // 他のルールもここに追加
@@ -855,7 +857,7 @@
         container.innerHTML = '';
         
         // 効果が何もない場合は何も表示しない
-        if (!status || (!status.revolution && !status.jback && !status.sequence)) {
+        if (!status || (!status.revolution && !status.jback && !status.reverse && !status.sequence)) {
           return;
         }
 
@@ -892,6 +894,22 @@
           `;
           jbackDiv.textContent = '🃏 Jバック発動中！';
           container.appendChild(jbackDiv);
+        }
+
+        // 逆回転（リバース）
+        if (status.reverse) {
+          const revDiv = document.createElement('div');
+          revDiv.style.cssText = `
+            background: linear-gradient(135deg, #ff9900, #ffcc66);
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            font-size: 1rem;
+            box-shadow: 0 4px 6px rgba(255, 153, 0, 0.3);
+          `;
+          revDiv.textContent = '🔄 リバース発動中！';
+          container.appendChild(revDiv);
         }
 
         // 階段（シーケンス）
@@ -1203,11 +1221,13 @@
         gameStatus = {
           revolution: false,
           jback: false,
+          reverse: false,
           sequence: false,
           eightCut: false,
           enableEightCut: false,
           enableRevolution: false,
           enableJBack: false,
+          enableReverse: false,
           enableSequence: false,
           enableFiveSkip: false,
         };
@@ -1224,6 +1244,8 @@
               gameStatus.enableRevolution = true;
             } else if (rule.name === "Jバック" || rule.id === "j-back") {
               gameStatus.enableJBack = true;
+            } else if (rule.name === "リバース" || rule.id === "reverse") {
+              gameStatus.enableReverse = true;
             } else if (rule.name === "5スキップ" || rule.id === "five-skip") {
               gameStatus.enableFiveSkip = true;
             }
@@ -1234,6 +1256,7 @@
           gameStatus.enableEightCut = data.rule.enableEightCut === true;
           gameStatus.enableRevolution = data.rule.enableRevolution === true;
           gameStatus.enableJBack = data.rule.enableJBack === true;
+          gameStatus.enableReverse = data.rule.enableReverse === true;
           gameStatus.enableSequence = data.rule.enableSequence === true;
           gameStatus.enableFiveSkip = data.rule.enableFiveSkip === true;
           log("GameRuleが適用されました（旧システム）");
@@ -1243,11 +1266,13 @@
       const ruleLabels = {
           revolution: "革命中",
           jback: "Jバック中",
+          reverse: "リバース中",
           sequence: "シーケンス中",
           eightCut: "8切りあり",
           enableEightCut: "8切りルールあり",
           enableRevolution: "革命ルールあり",
           enableJBack: "Jバックルールあり",
+          enableReverse: "リバースルールあり",
           enableSequence: "シーケンスルールあり",
           enableFiveSkip: "5スキップルールあり"
         };
@@ -1313,6 +1338,7 @@
         if (state.gameStatus) {
           gameStatus.revolution = state.gameStatus.revolution;
           gameStatus.jback = state.gameStatus.jback;
+          gameStatus.reverse = state.gameStatus.reverse;
           gameStatus.sequence = state.gameStatus.sequence;
           // ゲーム終了時はrenderGameEffectsをスキップ（最終順位表示を上書きしないため）
           if (!state.gameFinished) {
@@ -1360,6 +1386,9 @@
                 break;
               case 'JBACK':
                 log('🔙 ' + message);
+                break;
+              case 'REVERSE':
+                log('🔄 ' + message);
                 break;
               case 'EIGHT_CUT':
                 log('✂️ ' + message);
