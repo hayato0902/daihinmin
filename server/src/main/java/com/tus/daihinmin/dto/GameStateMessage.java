@@ -202,6 +202,9 @@ public class GameStateMessage {
         
         @JsonProperty("jback")
         private boolean jback;
+
+        @JsonProperty("reverse")
+        private boolean reverse;
         
         @JsonProperty("sequence")
         private boolean sequence;
@@ -209,12 +212,14 @@ public class GameStateMessage {
         public GameStatus() {
             this.revolution = false;
             this.jback = false;
+            this.reverse = false;
             this.sequence = false;
         }
         
-        public GameStatus(boolean revolution, boolean jback, boolean sequence) {
+        public GameStatus(boolean revolution, boolean jback, boolean reverse, boolean sequence) {
             this.revolution = revolution;
             this.jback = jback;
+            this.reverse = reverse;
             this.sequence = sequence;
         }
         
@@ -232,6 +237,14 @@ public class GameStateMessage {
         
         public void setJback(boolean jback) {
             this.jback = jback;
+        }
+
+        public boolean isReverse() {
+            return reverse;
+        }
+
+        public void setReverse(boolean reverse) {
+            this.reverse = reverse;
         }
         
         public boolean isSequence() {

@@ -591,6 +591,10 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             if (result.isJBackTriggered()) {
                 logger.info("Jバック効果が発動");
             }
+
+            if (result.isReverseTriggered()) {
+                logger.info("リバース効果が発動");
+            }
             if (result.isEightCutTriggered()) {
                 logger.info("8切り効果が発動");
             }

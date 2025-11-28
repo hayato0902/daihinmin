@@ -38,6 +38,9 @@ public class EffectFactory {
                 
             case "J_BACK":
                 return new JBackEffect();
+
+            case "REVERSE":
+                return new ReverseEffect();
                 
             default:
                 throw new IllegalArgumentException("Unknown effect type: " + type);

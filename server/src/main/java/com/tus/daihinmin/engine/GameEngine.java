@@ -158,6 +158,7 @@ public class GameEngine {
             // ルールシステムを使用してルールを評価・適用
             boolean revolutionTriggered = false;
             boolean jBackTriggered = false;
+            boolean reverseTriggered = false;
             boolean eightCutTriggered = false;
             boolean skipTriggered = false;
             int skipCount = 0;
@@ -174,6 +175,7 @@ public class GameEngine {
                 context.getConsecutivePasses(),
                 context.isRevolutionActive(),
                 context.isJBackActive(),
+                context.isReverseActive(),
                 context.isSequenceActive()
             );
             
@@ -191,6 +193,7 @@ public class GameEngine {
                 // ON_CARD_PLAYEDの評価結果を反映
                 context.setRevolutionActive(ruleContext.isRevolutionActive());
                 context.setJBackActive(ruleContext.isJBackActive());
+                context.setReverseActive(ruleContext.isReverseActive());
                 context.setSequenceActive(ruleContext.isSequenceActive());
                 
                 // Jバックの発動をチェック
@@ -210,20 +213,25 @@ public class GameEngine {
                 context.setRevolutionActive(ruleContext.isRevolutionActive());
                 context.setJBackActive(ruleContext.isJBackActive());
                 context.setSequenceActive(ruleContext.isSequenceActive());
+                context.setReverseActive(ruleContext.isReverseActive());
                 
                 // 効果フラグの取得
                 revolutionTriggered = afterPlayResult.hasTriggeredRule("revolution");
                 eightCutTriggered = ruleContext.shouldClearField();
                 skipTriggered = ruleContext.shouldSkipNextPlayer();
                 skipCount = ruleContext.getSkipCount();
-                
+
                 if (skipTriggered) {
                     context.setSkipCount(skipCount);
                     logger.info("スキップ効果発動！{} 人スキップされます。", skipCount);
                 }
                 
-                logger.info("ルール評価完了 - 革命={}, Jバック={}, 8切り={}, スキップ={}", 
-                    revolutionTriggered, jBackTriggered, eightCutTriggered, skipTriggered);
+                if (reverseTriggered) {
+                    logger.info("9リバース効果発動！ターン順が逆回りになります（場が流れるまで維持）");
+                }
+                
+                logger.info("ルール評価完了 - 革命={}, Jバック={}, リバース={}, 8切り={}, スキップ={}", 
+                    revolutionTriggered, jBackTriggered, reverseTriggered, eightCutTriggered, skipTriggered);
             } else {
                 // 旧システム（互換性のため残す）
                 logger.info("旧ルールシステムを使用");
@@ -232,6 +240,14 @@ public class GameEngine {
                 if (context.getRule() != null && context.getRule().isEnableRevolution() && move.isRevolution()) {
                     context.setRevolutionActive(!context.isRevolutionActive());
                     revolutionTriggered = true;
+                }
+                
+                // 9リバースチェック（9が含まれる場合）
+                boolean hasNine = move.getCards().stream().anyMatch(card -> 
+                    card.getRank() == Card.Rank.NINE);
+                if (context.getRule() != null && context.getRule().isEnableReverse() && hasNine) {
+                    context.setReverseActive(true);
+                    logger.info("9リバース効果が発動: ターン順が逆回りになります（場が流れるまで維持）");
                 }
                 
                 // 階段（シーケンス）チェック
@@ -278,6 +294,7 @@ public class GameEngine {
                 playerId,
                 move,
                 jBackTriggered,
+                reverseTriggered,
                 eightCutTriggered,
                 revolutionTriggered,
                 skipTriggered,
@@ -293,6 +310,7 @@ public class GameEngine {
                     true,
                     messageText,
                     jBackTriggered,
+                    reverseTriggered,
                     eightCutTriggered,
                     revolutionTriggered,
                     false,
@@ -310,6 +328,7 @@ public class GameEngine {
                 context,
                 playerId,
                 jBackTriggered,
+                reverseTriggered,
                 eightCutTriggered,
                 revolutionTriggered,
                 skipTriggered,
@@ -326,6 +345,7 @@ public class GameEngine {
         GameContext context,
         String playerId,
         boolean jBackTriggered,
+        boolean reverseTriggered,
         boolean eightCutTriggered,
         boolean revolutionTriggered,
         boolean skipTriggered,
@@ -368,7 +388,7 @@ public class GameEngine {
                     message = String.format("Player finished! Rank: %d. 8-cut activated.", playerRank);
                 }
             }
-            return new GameResult(true, message, jBackTriggered, true, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount);
+            return new GameResult(true, message, jBackTriggered, reverseTriggered, true, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount);
         } else {
             advanceTurn(context);
         }
@@ -385,7 +405,7 @@ public class GameEngine {
             message += String.format(" Skip effect activated! %d player(s) will be skipped.", skipCount);
         }
     
-        return new GameResult(true, message, jBackTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount);
+        return new GameResult(true, message, jBackTriggered, reverseTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount);
     }
 
     private GameContext.PendingSevenPass prepareSevenPassIfNeeded(
@@ -393,6 +413,7 @@ public class GameEngine {
         String playerId,
         Move move,
         boolean jBackTriggered,
+        boolean reverseTriggered,
         boolean eightCutTriggered,
         boolean revolutionTriggered,
         boolean skipTriggered,
@@ -432,6 +453,7 @@ public class GameEngine {
             targetId,
             passCount,
             jBackTriggered,
+            reverseTriggered,
             eightCutTriggered,
             revolutionTriggered,
             skipTriggered,
@@ -495,6 +517,7 @@ public class GameEngine {
             context,
             playerId,
             pending.isJBackTriggered(),
+            pending.isReverseTriggered(),
             pending.isEightCutTriggered(),
             pending.isRevolutionTriggered(),
             pending.isSkipTriggered(),
@@ -604,7 +627,7 @@ public class GameEngine {
                 }
             }
             context.setGameFinished(true);
-            return new GameResult(true, "Game finished! All players have finished.", false, false, false, false, true, null, false,0);
+            return new GameResult(true, "Game finished! All players have finished.", false, false, false, false, false, true, null, false, 0);
         }
         
         if (context.getConsecutivePasses() >= activePlayers) {
@@ -672,9 +695,13 @@ public class GameEngine {
 
     int skipCount = context.getSkipCount(); // contextに残っているスキップ数
     int playersChecked = 0;
+    
+    // リバース状態の場合は逆回り
+    int direction = context.isReverseActive() ? -1 : 1;
+    logger.info("advanceTurn: リバース状態={}, 方向={}", context.isReverseActive(), direction > 0 ? "時計回り" : "反時計回り");
 
     while (playersChecked < playerOrder.size()) {
-        currentIndex = (currentIndex + 1) % playerOrder.size();
+        currentIndex = (currentIndex + direction + playerOrder.size()) % playerOrder.size();
         String nextPlayer = playerOrder.get(currentIndex);
 
         // 上がっていない＆手札が残っている
@@ -710,6 +737,7 @@ public class GameEngine {
         private String currentPlayerId;
         private boolean revolutionActive = false;
         private boolean jBackActive = false;
+        private boolean reverseActive = false;
         private boolean sequenceActive = false;
         private Move lastMove;
         private String lastPlayerId;
@@ -759,6 +787,9 @@ public class GameEngine {
         public boolean isSequenceActive() { return sequenceActive; }
         public void setSequenceActive(boolean sequenceActive) { this.sequenceActive = sequenceActive; }
         
+        public boolean isReverseActive() { return reverseActive; }
+        public void setReverseActive(boolean reverseActive) { this.reverseActive = reverseActive; }
+        
         public Move getLastMove() { return lastMove; }
         public void setLastMove(Move lastMove) { this.lastMove = lastMove; }
         
@@ -804,6 +835,7 @@ public class GameEngine {
             lastPlayerId = null;
             consecutivePasses = 0;
             jBackActive = false; // Jバック効果も消える
+            reverseActive = false; // リバース効果も消える（場が流れたら解除）
         }
         
         // 順位管理メソッド
@@ -824,6 +856,7 @@ public class GameEngine {
             private final String targetId;
             private final int requiredCards;
             private final boolean jBackTriggered;
+            private final boolean reverseTriggered;
             private final boolean eightCutTriggered;
             private final boolean revolutionTriggered;
             private final boolean skipTriggered;
@@ -834,6 +867,7 @@ public class GameEngine {
                 String targetId,
                 int requiredCards,
                 boolean jBackTriggered,
+                boolean reverseTriggered,
                 boolean eightCutTriggered,
                 boolean revolutionTriggered,
                 boolean skipTriggered,
@@ -843,6 +877,7 @@ public class GameEngine {
                 this.targetId = targetId;
                 this.requiredCards = requiredCards;
                 this.jBackTriggered = jBackTriggered;
+                this.reverseTriggered = reverseTriggered;
                 this.eightCutTriggered = eightCutTriggered;
                 this.revolutionTriggered = revolutionTriggered;
                 this.skipTriggered = skipTriggered;
@@ -853,6 +888,7 @@ public class GameEngine {
             public String getTargetId() { return targetId; }
             public int getRequiredCards() { return requiredCards; }
             public boolean isJBackTriggered() { return jBackTriggered; }
+            public boolean isReverseTriggered() {return reverseTriggered; }
             public boolean isEightCutTriggered() { return eightCutTriggered; }
             public boolean isRevolutionTriggered() { return revolutionTriggered; }
             public boolean isSkipTriggered() { return skipTriggered; }
@@ -867,6 +903,7 @@ public class GameEngine {
         private final boolean success;
         private final String message;
         private final boolean jBackTriggered;
+        private final boolean reverseTriggered;
         private final boolean eightCutTriggered;
         private final boolean skipTriggered;
         private final int skipCount;
@@ -880,17 +917,17 @@ public class GameEngine {
         private final int sevenPassCount;
         
         public GameResult(boolean success, String message) {
-            this(success, message, false, false, false, false, false, null, false,0, false, null, 0);
+            this(success, message, false, false, false, false, false, false, null, false, 0, false, null, 0);
         }
         
-        public GameResult(boolean success, String message, boolean jBackTriggered, 
+        public GameResult(boolean success, String message, boolean jBackTriggered, boolean reverseTriggered, 
                          boolean eightCutTriggered, boolean revolutionTriggered,
                          boolean playerFinished, boolean gameFinished, Integer playerRank, 
                          boolean skipTriggered ,int skipCount) {
-            this(success, message, jBackTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount, false, null, 0);
+            this(success, message, jBackTriggered, reverseTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount, false, null, 0);
         }
 
-        public GameResult(boolean success, String message, boolean jBackTriggered, 
+        public GameResult(boolean success, String message, boolean jBackTriggered, boolean reverseTriggered, 
                          boolean eightCutTriggered, boolean revolutionTriggered,
                          boolean playerFinished, boolean gameFinished, Integer playerRank, 
                          boolean skipTriggered ,int skipCount, boolean awaitingSevenPassSelection,
@@ -898,6 +935,7 @@ public class GameEngine {
             this.success = success;
             this.message = message;
             this.jBackTriggered = jBackTriggered;
+            this.reverseTriggered = reverseTriggered;
             this.eightCutTriggered = eightCutTriggered;
             this.revolutionTriggered = revolutionTriggered;
             this.playerFinished = playerFinished;
@@ -913,6 +951,7 @@ public class GameEngine {
         public boolean isSuccess() { return success; }
         public String getMessage() { return message; }
         public boolean isJBackTriggered() { return jBackTriggered; }
+        public boolean isReverseTriggered() { return reverseTriggered; }
         public boolean isEightCutTriggered() { return eightCutTriggered; }
         public boolean isSkipTriggered() { return skipTriggered; }
         public int getSkipCount() { return skipCount;}

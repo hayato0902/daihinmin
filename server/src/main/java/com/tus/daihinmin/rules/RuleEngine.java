@@ -119,6 +119,7 @@ public class RuleEngine {
      * @param revolutionActive 革命状態
      * @param jBackActive Jバック状態
      * @param sequenceActive シーケンス状態
+     * @param reverseActive リバース状態
      * @return 生成されたRuleContext
      */
     public static RuleContext createContext(
@@ -132,7 +133,8 @@ public class RuleEngine {
             int consecutivePasses,
             boolean revolutionActive,
             boolean jBackActive,
-            boolean sequenceActive) {
+            boolean sequenceActive,
+            boolean reverseActive) {
         
         return new RuleContext.Builder()
                 .playerId(playerId)
@@ -146,6 +148,7 @@ public class RuleEngine {
                 .revolutionActive(revolutionActive)
                 .jBackActive(jBackActive)
                 .sequenceActive(sequenceActive)
+                .reverseActive(reverseActive)
                 .build();
     }
     

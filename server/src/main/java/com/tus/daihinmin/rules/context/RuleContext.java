@@ -23,6 +23,7 @@ public class RuleContext {
     private boolean revolutionActive;
     private boolean jBackActive;
     private boolean sequenceActive;
+    private boolean reverseActive;
     private boolean shouldClearField;
     private boolean shouldSkipNextPlayer;
     private int skipCount;
@@ -40,6 +41,7 @@ public class RuleContext {
         this.revolutionActive = builder.revolutionActive;
         this.jBackActive = builder.jBackActive;
         this.sequenceActive = builder.sequenceActive;
+        this.reverseActive = builder.reverseActive;
         this.shouldClearField = false;
         this.shouldSkipNextPlayer = false;
         this.skipCount = 0;
@@ -102,6 +104,14 @@ public class RuleContext {
         this.sequenceActive = sequenceActive;
     }
     
+    public boolean isReverseActive() {
+        return reverseActive;
+    }
+    
+    public void setReverseActive(boolean reverseActive) {
+        this.reverseActive = reverseActive;
+    }
+    
     public boolean shouldClearField() {
         return shouldClearField;
     }
@@ -148,6 +158,7 @@ public class RuleContext {
         private boolean revolutionActive;
         private boolean jBackActive;
         private boolean sequenceActive;
+        private boolean reverseActive;
         
         public Builder playerId(String playerId) {
             this.playerId = playerId;
@@ -201,6 +212,11 @@ public class RuleContext {
         
         public Builder sequenceActive(boolean sequenceActive) {
             this.sequenceActive = sequenceActive;
+            return this;
+        }
+        
+        public Builder reverseActive(boolean reverseActive) {
+            this.reverseActive = reverseActive;
             return this;
         }
         
