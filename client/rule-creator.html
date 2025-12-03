@@ -955,6 +955,7 @@
         // テンプレートの読み込み
         function loadTemplate() {
             rules = JSON.parse(JSON.stringify(templates[selectedTemplate].rules));
+            rules.forEach((_, index) => synchronizeRuleDerivedFields(index));
             renderRules();
         }
 
@@ -1182,15 +1183,68 @@
             }
             
             // ルール名や説明が変更された場合、UIも更新
+            const isConditionRankChange = path === 'condition.rank';
+            const isConditionTypeChange = path === 'condition.type';
+            const isEffectTypeChange = path.startsWith('effects.') && path.endsWith('.type');
+
+            if (isConditionRankChange || isConditionTypeChange || isEffectTypeChange) {
+                synchronizeRuleDerivedFields(index);
+            }
+
             const needsRerender =
                 path === 'name' ||
                 path === 'description' ||
-                path === 'condition.type' ||
-                (path.startsWith('effects.') && path.endsWith('.type'));
+                isConditionRankChange ||
+                isConditionTypeChange ||
+                isEffectTypeChange;
 
             if (needsRerender) {
                 renderRules();
             }
+        }
+
+        function synchronizeRuleDerivedFields(index) {
+            const rule = rules[index];
+            if (!rule) {
+                return;
+            }
+
+            if (!rule.condition) {
+                rule.condition = {};
+            }
+
+            const conditionType = normalizeType(rule.condition && rule.condition.type);
+            if (conditionType !== 'CARDCONTAINSRANK') {
+                return;
+            }
+
+            const rankValue = parseInt(rule.condition.rank, 10);
+            if (Number.isNaN(rankValue)) {
+                return;
+            }
+
+            const dataKey = `card_count_rank_${rankValue}`;
+            rule.condition.dataKey = dataKey;
+
+            if (!Array.isArray(rule.effects) || rule.effects.length === 0) {
+                rule.effects = [{}];
+            }
+            const primaryEffect = rule.effects[0];
+            const effectType = normalizeType(primaryEffect.type);
+            if (effectType === 'GIVEHAND') {
+                primaryEffect.countDataKey = dataKey;
+                if (primaryEffect.defaultCount == null || primaryEffect.defaultCount <= 0) {
+                    primaryEffect.defaultCount = 1;
+                }
+            }
+        }
+
+        function normalizeType(type) {
+            return (type || '')
+                .toString()
+                .trim()
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, '');
         }
 
         // JSONプレビュー

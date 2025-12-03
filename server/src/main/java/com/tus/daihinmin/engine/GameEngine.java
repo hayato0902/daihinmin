@@ -336,18 +336,20 @@ public class GameEngine {
                     context.clearPendingSevenPass();
                 }
             }
-            pendingSevenPass = prepareSevenPassIfNeeded(
-                context,
-                playerId,
-                move,
-                jBackTriggered,
-                reverseTriggered,
-                eightCutTriggered,
-                revolutionTriggered,
-                skipTriggered,
-                skipCount
-            );
-
+            if (context.getRuleSet() == null && context.getRule() == null) {
+                pendingSevenPass = prepareSevenPassIfNeeded(
+                    context,
+                    playerId,
+                    move,
+                    jBackTriggered,
+                    reverseTriggered,
+                    eightCutTriggered,
+                    revolutionTriggered,
+                    skipTriggered,
+                    skipCount
+                );
+            }
+            
             if (pendingSevenPass != null) {
                 String messageText = String.format(
                     "Select %d card(s) to pass",
@@ -525,14 +527,18 @@ public class GameEngine {
             return (move != null) ? move.countSevens() : 0;
         }
 
-        int required = ruleContext.getIntData("give_hand_required", -1);
-        if (required > 0) {
-            return required;
+        if (ruleContext.hasData("give_hand_required")) {
+            int required = ruleContext.getIntData("give_hand_required", 0);
+            if (required > 0) {
+                return required;
+            }
         }
 
-        required = ruleContext.getIntData("give_hand_count", -1);
-        if (required > 0) {
-            return required;
+        if (ruleContext.hasData("give_hand_count")) {
+            int required = ruleContext.getIntData("give_hand_count", 0);
+            if (required > 0) {
+                return required;
+            }
         }
 
         if (move == null) {
@@ -549,13 +555,17 @@ public class GameEngine {
                 continue;
             }
 
-            int count = ruleContext.getIntData("card_count_rank_" + rankValue, 0);
+            String dataKey = "card_count_rank_" + rankValue;
+            if (!ruleContext.hasData(dataKey)) {
+                continue;
+            }
+            int count = ruleContext.getIntData(dataKey, 0);
             if (count > 0) {
                 return count;
             }
         }
 
-        return move.countSevens();
+        return 0;
     }
 
     private GameContext.PendingSevenPass prepareSevenPassIfNeeded(
