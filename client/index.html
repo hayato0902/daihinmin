@@ -396,12 +396,37 @@
       /**
        * 現在の場と状態から手札のプレイ可能カード集合を返す（簡易版）
        * ・場が空: 全カード
+       * ・場にジョーカー1枚のみ: スペードの3のみ（スペ3返し）
        * ・同ランク複数枚: 同枚数以上保持かつ(通常:ランクが大きい / 逆転時:ランクが小さい)
        * ・複合/階段などは未対応（必要なら後で拡張）
        */
       function computePlayableCards(hand, fieldCards, status){
         if (!hand || hand.length === 0) return new Set();
         if (!fieldCards || fieldCards.length === 0) return new Set(hand);
+        
+        // スペ3返し判定: 場にジョーカーが1枚だけの場合、スペードの3のみをハイライト
+        console.log('computePlayableCards - fieldCards:', fieldCards);
+        if (fieldCards.length === 1) {
+          const fieldCard = fieldCards[0];
+          console.log('computePlayableCards - checking single card:', fieldCard, 'isJoker:', isJokerCardStr(fieldCard));
+          
+          if (isJokerCardStr(fieldCard)) {
+            console.log('computePlayableCards - Joker detected! Looking for Spade 3...');
+            const playable = new Set();
+            hand.forEach(card => {
+              const parsed = parseCard(card);
+              console.log('computePlayableCards - checking hand card:', card, 'parsed:', parsed);
+              // スペードの3のみを追加
+              if (parsed.rank === '3' && parsed.suit === 'S') {
+                console.log('computePlayableCards - Found Spade 3:', card);
+                playable.add(card);
+              }
+            });
+            console.log('computePlayableCards - playable cards for Joker:', Array.from(playable));
+            return playable;
+          }
+        }
+        
         const parsedField = fieldCards.map(c => parseCard(c));
         const ranks = [...new Set(parsedField.map(p => normRank(p.rank)))];
         if (ranks.length !== 1){

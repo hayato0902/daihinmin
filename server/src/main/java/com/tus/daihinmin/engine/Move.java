@@ -249,6 +249,11 @@ public class Move {
         List<Card> nonJokers = cards.stream().filter(c -> c.getRank() != Card.Rank.JOKER).collect(java.util.stream.Collectors.toList());
         int n = cards.size();
 
+        // 単体のジョーカーは最強（JOKER.getValue() = 16）
+        if (n == 1 && jokers == 1) {
+            return Card.Rank.JOKER.getValue();
+        }
+
         // セット（同ランク）として評価できる場合は、そのランクを返す（非ジョーカーがいればそのランク、なければ TWO）
         boolean canBeSet = false;
         if (n >= 2 && n <= 4) {
@@ -281,7 +286,8 @@ public class Move {
 
         if (bestEnd > 0) return bestEnd;
 
-        // フォールバック: 最大の非ジョーカー値
+        // フォールバック: 最大の非ジョーカー値（ジョーカーがいればJOKER値を返す）
+        if (jokers > 0) return Card.Rank.JOKER.getValue();
         return nonJokers.stream().mapToInt(c -> c.getRank().getValue()).max().orElse(0);
     }
     
