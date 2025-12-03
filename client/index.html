@@ -630,7 +630,12 @@
         container.onkeydown = (e) => {
           if (e.key === 'Enter' && selectedCards.length > 0) {
             e.preventDefault();
-            sendPlay(selectedCards);
+            // 七渡し選択中なら提出、そうでなければ通常の出し
+            if (sevenPassInfo && sevenPassInfo.pending && sevenPassInfo.canSelect) {
+              submitSevenPassSelection();
+            } else {
+              sendPlay(selectedCards);
+            }
           }
         };
         // 手札エリアにフォーカスできるようにする
@@ -656,6 +661,16 @@
 
         const wrapper = document.createElement('div');
         wrapper.style.cssText = 'background: #fff3cd; border: 1px solid #ffeeba; padding: 12px; border-radius: 8px;';
+        // Enterキーで提出できるよう、フォーカス可能にしてキーハンドラを付与
+        wrapper.tabIndex = 0;
+        wrapper.onkeydown = (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (sevenPassInfo && sevenPassInfo.pending && sevenPassInfo.canSelect) {
+              submitSevenPassSelection();
+            }
+          }
+        };
 
         const giver = sevenPassInfo.giverName || sevenPassInfo.giverId;
         const target = sevenPassInfo.targetName || sevenPassInfo.targetId;
@@ -839,7 +854,8 @@
             seat: roomPlayers[playerId]?.seat || 0,
             name: `${playerNames[playerId] || roomPlayers[playerId]?.name || 'あなた'} (自分)`,
             remainingCards: myHand.length,
-            isCurrentTurn: currentPlayerName === (playerNames[playerId] || roomPlayers[playerId]?.name) || currentPlayerName === playerId,
+            // 名前一致による誤検知を避け、ID一致のみでハイライト
+            isCurrentTurn: currentPlayerName === playerId,
             isFinished: false,
             rankTitle: 'Citizen',
             isCpu: false
@@ -859,7 +875,8 @@
             seat: player.seat || 0,
             name: player.name || playerNames[pid] || pid,
             remainingCards: playerCardsCount[pid] || 0,
-            isCurrentTurn: currentPlayerName === player.name || currentPlayerName === pid,
+            // ID一致のみで現在ターン判定（名前一致は使用しない）
+            isCurrentTurn: currentPlayerName === pid,
             isFinished: false,
             rankTitle: 'Citizen',
             isCpu: false
