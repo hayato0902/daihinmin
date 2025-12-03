@@ -132,6 +132,47 @@
         color: darkgreen;
         font-weight: bold;
       }
+      .field-history-section {
+        width: 100%;
+        margin-bottom: 20px;
+        background: #f9fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        padding: 15px;
+        box-shadow: inset 0 1px 3px rgba(0,0,0,0.05);
+      }
+      .field-history-header {
+        margin: 0 0 10px;
+        font-size: 1.1rem;
+        color: #374151;
+        font-weight: bold;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .field-history-entry {
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 10px;
+        background: white;
+      }
+      .field-history-meta {
+        font-size: 0.95rem;
+        color: #4b5563;
+        margin-bottom: 8px;
+      }
+      .field-history-cards {
+        display: flex;
+        align-items: flex-end;
+        flex-wrap: wrap;
+      }
+      .field-history-card {
+        margin-left: -2.5rem;
+      }
+      .field-history-card:first-child {
+        margin-left: 0;
+      }
       
       /* ========== カードコンポーネント用スタイル ========== */
       .relative { position: relative; }
@@ -324,6 +365,14 @@
             <!-- 手札がここに表示されます -->
           </div>
 
+          <!-- 流れたカード履歴 -->
+          <div id="fieldHistorySection" class="field-history-section" style="display: none;">
+            <div class="field-history-header">
+              <span>流れたカード履歴</span>
+            </div>
+            <div id="fieldHistoryContainer"></div>
+          </div>
+
           <!-- 7渡しプロンプト -->
           <div id="sevenPassPrompt" style="margin-bottom: 20px; display: none;"></div>
         </div>
@@ -389,6 +438,7 @@
       let sevenPassInfo = null;
       let playerCardsCount = {}; // 各プレイヤーの残りカード数 {playerId: count}
       let lastFieldCards = []; // 直近の場カード
+      let fieldHistory = []; // 流れたカード履歴
 
       // ========== プレイ可能カード判定ロジック ==========
       function normRank(r){ return r === '10' ? 'T' : r; }
@@ -521,6 +571,9 @@
 
           if (onCardClick) {
             jokerDiv.addEventListener('click', () => onCardClick(card));
+          } else {
+            jokerDiv.style.cursor = 'default';
+            jokerDiv.style.pointerEvents = 'none';
           }
           return jokerDiv;
         }
@@ -554,6 +607,9 @@
 
         if (onCardClick) {
           cardDiv.addEventListener('click', () => onCardClick(card));
+        } else {
+          cardDiv.style.cursor = 'default';
+          cardDiv.style.pointerEvents = 'none';
         }
 
         return cardDiv;
@@ -642,6 +698,47 @@
         container.tabIndex = 0;
 
         renderSevenPassPrompt();
+      }
+
+      /**
+       * 流れたカード履歴を表示
+       */
+      function renderFieldHistory() {
+        const section = document.getElementById('fieldHistorySection');
+        const container = document.getElementById('fieldHistoryContainer');
+        if (!section || !container) return;
+
+        container.innerHTML = '';
+        if (!fieldHistory || fieldHistory.length === 0) {
+          section.style.display = 'none';
+          return;
+        }
+
+        section.style.display = 'block';
+        const entryDiv = document.createElement('div');
+        entryDiv.className = 'field-history-entry';
+
+        const metaDiv = document.createElement('div');
+        metaDiv.className = 'field-history-meta';
+        metaDiv.textContent = `これまでに出たカード (${fieldHistory.length}枚)`;
+
+        const cardsRow = document.createElement('div');
+        cardsRow.className = 'field-history-cards';
+
+        fieldHistory.forEach((card, index) => {
+          const wrapper = document.createElement('div');
+          wrapper.className = 'field-history-card';
+          if (index === 0) {
+            wrapper.style.marginLeft = '0';
+          }
+          const cardElement = createCardElement(card, false, null);
+          wrapper.appendChild(cardElement);
+          cardsRow.appendChild(wrapper);
+        });
+
+        entryDiv.appendChild(metaDiv);
+        entryDiv.appendChild(cardsRow);
+        container.appendChild(entryDiv);
       }
 
       /**
@@ -1382,6 +1479,9 @@
           lastFieldCards = [];
           renderField(null);
         }
+
+        fieldHistory = Array.isArray(state.fieldHistory) ? state.fieldHistory : [];
+        renderFieldHistory();
         
         // ゲームステータスを更新
         if (state.gameStatus) {
