@@ -4,10 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import com.tus.daihinmin.rules.GameRule;
 import com.tus.daihinmin.rules.RuleEngine;
 import com.tus.daihinmin.rules.context.RuleContext;
@@ -524,48 +522,16 @@ public class GameEngine {
 
     private int resolveRequiredGiveHandCount(RuleContext ruleContext, Move move) {
         if (ruleContext == null) {
-            return (move != null) ? move.countSevens() : 0;
-        }
-
-        if (ruleContext.hasData("give_hand_required")) {
-            int required = ruleContext.getIntData("give_hand_required", 0);
-            if (required > 0) {
-                return required;
-            }
-        }
-
-        if (ruleContext.hasData("give_hand_count")) {
-            int required = ruleContext.getIntData("give_hand_count", 0);
-            if (required > 0) {
-                return required;
-            }
-        }
-
-        if (move == null) {
             return 0;
         }
 
-        Set<Integer> inspectedRanks = new LinkedHashSet<>();
-        for (Card card : move.getCards()) {
-            if (card == null || card.getRank() == null) {
-                continue;
-            }
-            int rankValue = card.getRank().getValue();
-            if (!inspectedRanks.add(rankValue)) {
-                continue;
-            }
-
-            String dataKey = "card_count_rank_" + rankValue;
-            if (!ruleContext.hasData(dataKey)) {
-                continue;
-            }
-            int count = ruleContext.getIntData(dataKey, 0);
-            if (count > 0) {
-                return count;
-            }
+        int required = ruleContext.getIntData("give_hand_required", 0);
+        if (required > 0) {
+            return required;
         }
 
-        return 0;
+        required = ruleContext.getIntData("give_hand_count", 0);
+        return Math.max(required, 0);
     }
 
     private GameContext.PendingSevenPass prepareSevenPassIfNeeded(

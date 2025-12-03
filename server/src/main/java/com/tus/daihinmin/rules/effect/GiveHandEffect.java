@@ -5,7 +5,6 @@ import com.tus.daihinmin.rules.context.RuleContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -55,41 +54,37 @@ public class GiveHandEffect implements Effect {
     
     @Override
     public void apply(RuleContext context) {
-        // コンテキストから渡すカード枚数を取得
         int cardCount = context.getIntData(countDataKey, defaultCount);
-        
+
         if (cardCount <= 0) {
             logger.debug("No cards to give (count: {})", cardCount);
             return;
         }
-        
-        // 現在のプレイヤーと次のプレイヤーを取得
+
         String currentPlayerId = context.getPlayerId();
         String nextPlayerId = getNextPlayer(context, currentPlayerId);
-        
+
         if (nextPlayerId == null) {
             logger.warn("Cannot determine next player for give hand effect");
             return;
         }
-        
-        // 現在のプレイヤーの手札を取得
+
         List<Card> currentHand = context.getPlayerHands().get(currentPlayerId);
         if (currentHand == null || currentHand.isEmpty()) {
             logger.debug("Current player has no cards to give");
             return;
         }
-        
-        // 渡すカード枚数を調整（手札より多い場合は手札の枚数に制限）
+
         int actualCount = Math.min(cardCount, currentHand.size());
-        
-        // カードを選択（上位から自動選択）
-        List<Card> cardsToGive = selectCardsToGive(currentHand, actualCount);
-        
-        // カードを転送
-        transferCards(context, currentPlayerId, nextPlayerId, cardsToGive);
-        
-        logger.info("[GiveHandEffect] {} -> {} へ {} 枚のカードを渡しました", 
-                    currentPlayerId, nextPlayerId, cardsToGive.size());
+
+        context.setData("give_hand_from", currentPlayerId);
+        context.setData("give_hand_to", nextPlayerId);
+        context.setData("give_hand_required", actualCount);
+        context.setData("give_hand_count_key", countDataKey);
+        context.setData("give_hand_effect_triggered", true);
+
+        logger.info("[GiveHandEffect] {} -> {} に {} 枚のカード受け渡しを要求", 
+                    currentPlayerId, nextPlayerId, actualCount);
     }
     
     /**
@@ -115,64 +110,7 @@ public class GiveHandEffect implements Effect {
         return activePlayers.get(nextIndex);
     }
     
-    /**
-     * 渡すカードを選択（最も強いカードから選択）
-     * 
-     * @param hand プレイヤーの手札
-     * @param count 選択する枚数
-     * @return 選択されたカードのリスト
-     */
-    private List<Card> selectCardsToGive(List<Card> hand, int count) {
-        List<Card> sortedHand = new ArrayList<>(hand);
-        
-        // カードを強さ順にソート（降順：強いカードが先頭）
-        sortedHand.sort((c1, c2) -> Integer.compare(c2.getRank().getValue(), c1.getRank().getValue()));
-        
-        // 上位のカードを選択
-        List<Card> selected = new ArrayList<>();
-        for (int i = 0; i < count && i < sortedHand.size(); i++) {
-            selected.add(sortedHand.get(i));
-        }
-        
-        return selected;
-    }
-    
-    /**
-     * カードを転送
-     * 
-     * @param context ルールコンテキスト
-     * @param fromPlayerId カードを渡すプレイヤーID
-     * @param toPlayerId カードを受け取るプレイヤーID
-     * @param cards 転送するカード
-     */
-    private void transferCards(RuleContext context, String fromPlayerId, String toPlayerId, List<Card> cards) {
-        if (cards == null || cards.isEmpty()) {
-            return;
-        }
-        
-        // プレイヤーの手札を取得
-        List<Card> fromHand = new ArrayList<>(context.getPlayerHands().get(fromPlayerId));
-        List<Card> toHand = new ArrayList<>(context.getPlayerHands().get(toPlayerId));
-        
-        // カードを転送
-        for (Card card : cards) {
-            if (fromHand.remove(card)) {
-                toHand.add(card);
-            } else {
-                logger.warn("Failed to remove card from hand: {}", card);
-            }
-        }
-        
-        // 手札を更新
-        context.getPlayerHands().put(fromPlayerId, fromHand);
-        context.getPlayerHands().put(toPlayerId, toHand);
-        
-        // 転送情報を動的データに保存（他のシステムで参照できるように）
-        context.setData("give_hand_from", fromPlayerId);
-        context.setData("give_hand_to", toPlayerId);
-        context.setData("give_hand_count", cards.size());
-        context.setData("give_hand_cards", new ArrayList<>(cards));
-    }
+    // 過去の自動カード選択/転送ロジックは不要になったため削除
     
     @Override
     public String getType() {
