@@ -645,7 +645,7 @@
                         description: '4枚以上の同じランクで強さが逆転',
                         timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_OR_EQUAL' },
                         effects: [{ type: 'REVOLUTION' }],
                         priority: 90
                     },
@@ -710,7 +710,7 @@
                         description: '4枚以上の同じランクで強さが逆転',
                         timing: 'AFTER_CARD_PLAYED',
                         enabled: false,
-                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_OR_EQUAL' },
                         effects: [{ type: 'REVOLUTION' }],
                         priority: 90
                     },
@@ -775,7 +775,7 @@
                         description: '4枚以上の同じランクで強さが逆転',
                         timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_OR_EQUAL' },
                         effects: [{ type: 'REVOLUTION' }],
                         priority: 90
                     },
@@ -840,7 +840,7 @@
                         description: '4枚以上の同じランクで強さが逆転',
                         timing: 'AFTER_CARD_PLAYED',
                         enabled: false,
-                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_OR_EQUAL' },
                         effects: [{ type: 'REVOLUTION' }],
                         priority: 90
                     },
@@ -1014,11 +1014,8 @@
                 <div class="config-item">
                     <label>条件タイプ</label>
                     <select onchange="updateRuleConfig(${index}, 'condition.type', this.value)">
-                        <option value="CardContainsRank" ${rule.condition.type === 'CardContainsRank' ? 'selected' : ''}>CardContainsRank</option>
                         <option value="CARD_CONTAINS_RANK" ${rule.condition.type === 'CARD_CONTAINS_RANK' ? 'selected' : ''}>CARD_CONTAINS_RANK</option>
-                        <option value="CardCount" ${rule.condition.type === 'CardCount' ? 'selected' : ''}>CardCount</option>
                         <option value="CARD_COUNT" ${rule.condition.type === 'CARD_COUNT' ? 'selected' : ''}>CARD_COUNT</option>
-                        <option value="AlwaysTrue" ${rule.condition.type === 'AlwaysTrue' ? 'selected' : ''}>AlwaysTrue</option>
                         <option value="ALWAYS_TRUE" ${rule.condition.type === 'ALWAYS_TRUE' ? 'selected' : ''}>ALWAYS_TRUE</option>
                     </select>
                 </div>
@@ -1059,10 +1056,11 @@
                     <div class="config-item">
                         <label>比較演算子</label>
                         <select onchange="updateRuleConfig(${index}, 'condition.operator', this.value)">
-                            <option value="GREATER_THAN_OR_EQUAL" ${rule.condition.operator === 'GREATER_THAN_OR_EQUAL' ? 'selected' : ''}>以上 (>=)</option>
-                            <option value=">=" ${rule.condition.operator === '>=' ? 'selected' : ''}>以上 (>=)</option>
                             <option value="EQUAL" ${rule.condition.operator === 'EQUAL' ? 'selected' : ''}>等しい (==)</option>
                             <option value="GREATER_THAN" ${rule.condition.operator === 'GREATER_THAN' ? 'selected' : ''}>より大きい (>)</option>
+                            <option value="GREATER_OR_EQUAL" ${rule.condition.operator === 'GREATER_OR_EQUAL' ? 'selected' : ''}>以上 (>=)</option>
+                            <option value="LESS_THAN" ${rule.condition.operator === 'LESS_THAN' ? 'selected' : ''}>より小さい (<)</option>
+                            <option value="LESS_OR_EQUAL" ${rule.condition.operator === 'LESS_OR_EQUAL' ? 'selected' : ''}>以下 (<=)</option>
                         </select>
                     </div>
                 `;
@@ -1072,20 +1070,14 @@
             const effectType = rule.effects && rule.effects[0] ? rule.effects[0].type : 'ClearField';
             const effectTypeUpper = (effectType || '').toUpperCase();
             configHtml += `
-                <div class="config-item">
+                 <div class="config-item">
                     <label>エフェクトタイプ</label>
                     <select onchange="updateRuleConfig(${index}, 'effects.0.type', this.value)">
-                        <option value="ClearField" ${effectType === 'ClearField' ? 'selected' : ''}>ClearField</option>
                         <option value="CLEAR_FIELD" ${effectType === 'CLEAR_FIELD' ? 'selected' : ''}>CLEAR_FIELD</option>
-                        <option value="Revolution" ${effectType === 'Revolution' ? 'selected' : ''}>Revolution</option>
                         <option value="REVOLUTION" ${effectType === 'REVOLUTION' ? 'selected' : ''}>REVOLUTION</option>
-                        <option value="JBack" ${effectType === 'JBack' ? 'selected' : ''}>JBack</option>
                         <option value="J_BACK" ${effectType === 'J_BACK' ? 'selected' : ''}>J_BACK</option>
-                        <option value="SkipNextPlayer" ${effectType === 'SkipNextPlayer' ? 'selected' : ''}>SkipNextPlayer</option>
                         <option value="SKIP_NEXT_PLAYER" ${effectType === 'SKIP_NEXT_PLAYER' ? 'selected' : ''}>SKIP_NEXT_PLAYER</option>
-                        <option value="Reverse" ${effectType === 'Reverse' ? 'selected' : ''}>Reverse</option>
                         <option value="REVERSE" ${effectType === 'REVERSE' ? 'selected' : ''}>REVERSE</option>
-                        <option value="GiveHand" ${effectType === 'GiveHand' ? 'selected' : ''}>GiveHand</option>
                         <option value="GIVE_HAND" ${effectType === 'GIVE_HAND' ? 'selected' : ''}>GIVE_HAND</option>
                     </select>
                 </div>
