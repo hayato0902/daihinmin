@@ -109,6 +109,11 @@ public class GameEngine {
             // 場に出ている手より強いかチェック
             Move lastMove = context.getLastMove();
             if (lastMove != null) {
+                // スペ3返し: 場にジョーカーが1枚だけ存在するとき、スペードの3（単体）で返すことを許可
+                if (isSpade3Counter(lastMove, move)) {
+                    return true;
+                }
+                
                 return move.isStrongerThan(lastMove, context.isRevolutionActive(), context.isJBackActive());
             }
             
@@ -136,6 +141,8 @@ public class GameEngine {
         
         try {
             Move move = Move.fromString(moveStr);
+            // 場の直前の手を保存（スペ3返し判定で使用）
+            Move previousLast = context.getLastMove();
             
             logger.info("プレイヤー {} がカード {} を出そうとしています", playerId, move.getCards());
             
@@ -162,6 +169,12 @@ public class GameEngine {
             boolean eightCutTriggered = false;
             boolean skipTriggered = false;
             int skipCount = 0;
+            
+            // スペ3返し判定: 直前の場にジョーカーが1枚だけあり、今回が単体のスペード3なら8切り相当で場を流す
+            if (isSpade3Counter(previousLast, move)) {
+                eightCutTriggered = true;
+                logger.info("スペ3返しが発動: 場を流します (8切り相当)");
+            }
             
             // RuleContextを作成
             RuleContext ruleContext = RuleEngine.createContext(
@@ -217,7 +230,8 @@ public class GameEngine {
                 
                 // 効果フラグの取得
                 revolutionTriggered = afterPlayResult.hasTriggeredRule("revolution");
-                eightCutTriggered = ruleContext.shouldClearField();
+                // スペ3返しで既にeightCutTriggeredが設定されている場合は保持
+                eightCutTriggered = eightCutTriggered || ruleContext.shouldClearField();
                 skipTriggered = ruleContext.shouldSkipNextPlayer();
                 skipCount = ruleContext.getSkipCount();
 
@@ -593,6 +607,36 @@ public class GameEngine {
             return cand;
         }
         return null;
+    }
+    
+    /**
+     * スペ3返し判定: 場に単体ジョーカーがあり、今回が単体スペード3の場合に true を返す
+     */
+    private boolean isSpade3Counter(Move lastMove, Move currentMove) {
+        if (lastMove == null || currentMove == null) {
+            logger.debug("スペ3返しチェック: lastMove={}, currentMove={}", lastMove, currentMove);
+            return false;
+        }
+        
+        // 場の手が単体のジョーカーかチェック
+        if (lastMove.getType() != Move.Type.SINGLE || lastMove.getCards() == null || lastMove.getCards().size() != 1) {
+            logger.debug("スペ3返しチェック: 場の手が単体ではない type={}, size={}", lastMove.getType(), lastMove.getCards() != null ? lastMove.getCards().size() : 0);
+            return false;
+        }
+        if (lastMove.getCards().get(0).getRank() != Card.Rank.JOKER) {
+            logger.debug("スペ3返しチェック: 場の手がジョーカーではない rank={}", lastMove.getCards().get(0).getRank());
+            return false;
+        }
+        
+        // 今回の手が単体のスペード3かチェック
+        if (currentMove.getType() != Move.Type.SINGLE || currentMove.getCards() == null || currentMove.getCards().size() != 1) {
+            logger.debug("スペ3返しチェック: 今回の手が単体ではない type={}, size={}", currentMove.getType(), currentMove.getCards() != null ? currentMove.getCards().size() : 0);
+            return false;
+        }
+        Card played = currentMove.getCards().get(0);
+        boolean result = played.getRank() == Card.Rank.THREE && played.getSuit() == Card.Suit.SPADES;
+        logger.info("スペ3返しチェック: played={}, rank={}, suit={}, result={}", played, played.getRank(), played.getSuit(), result);
+        return result;
     }
     // --- 7渡し関連処理 end ---
 
