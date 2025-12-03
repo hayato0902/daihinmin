@@ -505,6 +505,8 @@
                             <li>革命有効</li>
                             <li>Jバック有効</li>
                             <li>5飛ばし有効</li>
+                            <li>9リバース有効</li>
+                            <li>7渡し有効</li>
                         </ul>
                     </div>
 
@@ -516,6 +518,8 @@
                             <li>革命無効</li>
                             <li>Jバック無効</li>
                             <li>5飛ばし無効</li>
+                            <li>9リバース無効</li>
+                            <li>7渡し無効</li>
                         </ul>
                     </div>
 
@@ -528,12 +532,14 @@
                             <li>Jバック有効</li>
                             <li>5飛ばし有効</li>
                             <li>階段有効</li>
+                            <li>9リバース有効</li>
+                            <li>7渡し有効</li>
                         </ul>
                     </div>
 
                     <div class="template-card" data-template="custom">
                         <h4>カスタム</h4>
-                        <p>ゼ</p>ロから自分だけのルールを作成。</p>
+                        <p>ゼロから自分だけのルールを作成。</p>
                         <ul class="rules-list">
                             <li>すべてのルールを自由に設定</li>
                             <li>完全にカスタマイズ可能</li>
@@ -627,41 +633,61 @@
                         id: 'eight_cut',
                         name: '8切り',
                         description: '8を出すと場が流れる',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CardContainsRank', rank: '8' },
-                        effects: [{ type: 'ClearField' }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 8 },
+                        effects: [{ type: 'CLEAR_FIELD' }],
                         priority: 100
                     },
                     {
                         id: 'revolution',
                         name: '革命',
                         description: '4枚以上の同じランクで強さが逆転',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CardCount', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
-                        effects: [{ type: 'Revolution' }],
+                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        effects: [{ type: 'REVOLUTION' }],
                         priority: 90
                     },
                     {
                         id: 'j_back',
                         name: 'Jバック',
                         description: 'Jを出すと一時的に強さが逆転',
-                        timing: 'AFTER_PLAY',
+                        timing: 'ON_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CardContainsRank', rank: 'J' },
-                        effects: [{ type: 'JBack' }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 11 },
+                        effects: [{ type: 'J_BACK' }],
                         priority: 80
                     },
                     {
                         id: 'five_skip',
                         name: '5飛ばし',
                         description: '5を出すと次のプレイヤーをスキップ',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CardContainsRank', rank: '5' },
-                        effects: [{ type: 'SkipNextPlayer', skipCount: 1 }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 5 },
+                        effects: [{ type: 'SKIP_NEXT_PLAYER', skipCount: 1 }],
                         priority: 70
+                    },
+                    {
+                        id: 'reverse',
+                        name: '9リバース',
+                        description: '9を出すとターン順が逆回り',
+                        timing: 'ON_CARD_PLAYED',
+                        enabled: true,
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 9 },
+                        effects: [{ type: 'REVERSE' }],
+                        priority: 65
+                    },
+                    {
+                        id: 'seven_pass',
+                        name: '7渡し',
+                        description: '7を出すと次のプレイヤーにカードを渡す',
+                        timing: 'AFTER_CARD_PLAYED',
+                        enabled: true,
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 7 },
+                        effects: [{ type: 'GIVE_HAND', countDataKey: 'card_count_rank_7', defaultCount: 1 }],
+                        priority: 60
                     }
                 ]
             },
@@ -672,41 +698,61 @@
                         id: 'eight_cut',
                         name: '8切り',
                         description: '8を出すと場が流れる',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CardContainsRank', rank: '8' },
-                        effects: [{ type: 'ClearField' }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 8 },
+                        effects: [{ type: 'CLEAR_FIELD' }],
                         priority: 100
                     },
                     {
                         id: 'revolution',
                         name: '革命',
                         description: '4枚以上の同じランクで強さが逆転',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: false,
-                        condition: { type: 'CardCount', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
-                        effects: [{ type: 'Revolution' }],
+                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        effects: [{ type: 'REVOLUTION' }],
                         priority: 90
                     },
                     {
                         id: 'j_back',
                         name: 'Jバック',
                         description: 'Jを出すと一時的に強さが逆転',
-                        timing: 'AFTER_PLAY',
+                        timing: 'ON_CARD_PLAYED',
                         enabled: false,
-                        condition: { type: 'CardContainsRank', rank: 'J' },
-                        effects: [{ type: 'JBack' }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 11 },
+                        effects: [{ type: 'J_BACK' }],
                         priority: 80
                     },
                     {
                         id: 'five_skip',
                         name: '5飛ばし',
                         description: '5を出すと次のプレイヤーをスキップ',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: false,
-                        condition: { type: 'CardContainsRank', rank: '5' },
-                        effects: [{ type: 'SkipNextPlayer', skipCount: 1 }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 5 },
+                        effects: [{ type: 'SKIP_NEXT_PLAYER', skipCount: 1 }],
                         priority: 70
+                    },
+                    {
+                        id: 'reverse',
+                        name: '9リバース',
+                        description: '9を出すとターン順が逆回り',
+                        timing: 'ON_CARD_PLAYED',
+                        enabled: false,
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 9 },
+                        effects: [{ type: 'REVERSE' }],
+                        priority: 65
+                    },
+                    {
+                        id: 'seven_pass',
+                        name: '7渡し',
+                        description: '7を出すと次のプレイヤーにカードを渡す',
+                        timing: 'AFTER_CARD_PLAYED',
+                        enabled: false,
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 7 },
+                        effects: [{ type: 'GIVE_HAND', countDataKey: 'card_count_rank_7', defaultCount: 1 }],
+                        priority: 60
                     }
                 ]
             },
@@ -717,41 +763,61 @@
                         id: 'eight_cut',
                         name: '8切り',
                         description: '8を出すと場が流れる',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CardContainsRank', rank: '8' },
-                        effects: [{ type: 'ClearField' }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 8 },
+                        effects: [{ type: 'CLEAR_FIELD' }],
                         priority: 100
                     },
                     {
                         id: 'revolution',
                         name: '革命',
                         description: '4枚以上の同じランクで強さが逆転',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CardCount', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
-                        effects: [{ type: 'Revolution' }],
+                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        effects: [{ type: 'REVOLUTION' }],
                         priority: 90
                     },
                     {
                         id: 'j_back',
                         name: 'Jバック',
                         description: 'Jを出すと一時的に強さが逆転',
-                        timing: 'AFTER_PLAY',
+                        timing: 'ON_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CardContainsRank', rank: 'J' },
-                        effects: [{ type: 'JBack' }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 11 },
+                        effects: [{ type: 'J_BACK' }],
                         priority: 80
                     },
                     {
                         id: 'five_skip',
                         name: '5飛ばし',
                         description: '5を出すと次のプレイヤーをスキップ',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
-                        condition: { type: 'CardContainsRank', rank: '5' },
-                        effects: [{ type: 'SkipNextPlayer', skipCount: 1 }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 5 },
+                        effects: [{ type: 'SKIP_NEXT_PLAYER', skipCount: 1 }],
                         priority: 70
+                    },
+                    {
+                        id: 'reverse',
+                        name: '9リバース',
+                        description: '9を出すとターン順が逆回り',
+                        timing: 'ON_CARD_PLAYED',
+                        enabled: true,
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 9 },
+                        effects: [{ type: 'REVERSE' }],
+                        priority: 65
+                    },
+                    {
+                        id: 'seven_pass',
+                        name: '7渡し',
+                        description: '7を出すと次のプレイヤーにカードを渡す',
+                        timing: 'AFTER_CARD_PLAYED',
+                        enabled: true,
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 7 },
+                        effects: [{ type: 'GIVE_HAND', countDataKey: 'card_count_rank_7', defaultCount: 1 }],
+                        priority: 60
                     }
                 ]
             },
@@ -762,41 +828,61 @@
                         id: 'eight_cut',
                         name: '8切り',
                         description: '8を出すと場が流れる',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: false,
-                        condition: { type: 'CardContainsRank', rank: '8' },
-                        effects: [{ type: 'ClearField' }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 8 },
+                        effects: [{ type: 'CLEAR_FIELD' }],
                         priority: 100
                     },
                     {
                         id: 'revolution',
                         name: '革命',
                         description: '4枚以上の同じランクで強さが逆転',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: false,
-                        condition: { type: 'CardCount', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
-                        effects: [{ type: 'Revolution' }],
+                        condition: { type: 'CARD_COUNT', count: 4, operator: 'GREATER_THAN_OR_EQUAL' },
+                        effects: [{ type: 'REVOLUTION' }],
                         priority: 90
                     },
                     {
                         id: 'j_back',
                         name: 'Jバック',
                         description: 'Jを出すと一時的に強さが逆転',
-                        timing: 'AFTER_PLAY',
+                        timing: 'ON_CARD_PLAYED',
                         enabled: false,
-                        condition: { type: 'CardContainsRank', rank: 'J' },
-                        effects: [{ type: 'JBack' }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 11 },
+                        effects: [{ type: 'J_BACK' }],
                         priority: 80
                     },
                     {
                         id: 'five_skip',
                         name: '5飛ばし',
                         description: '5を出すと次のプレイヤーをスキップ',
-                        timing: 'AFTER_PLAY',
+                        timing: 'AFTER_CARD_PLAYED',
                         enabled: false,
-                        condition: { type: 'CardContainsRank', rank: '5' },
-                        effects: [{ type: 'SkipNextPlayer', skipCount: 1 }],
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 5 },
+                        effects: [{ type: 'SKIP_NEXT_PLAYER', skipCount: 1 }],
                         priority: 70
+                    },
+                    {
+                        id: 'reverse',
+                        name: '9リバース',
+                        description: '9を出すとターン順が逆回り',
+                        timing: 'ON_CARD_PLAYED',
+                        enabled: false,
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 9 },
+                        effects: [{ type: 'REVERSE' }],
+                        priority: 65
+                    },
+                    {
+                        id: 'seven_pass',
+                        name: '7渡し',
+                        description: '7を出すと次のプレイヤーにカードを渡す',
+                        timing: 'AFTER_CARD_PLAYED',
+                        enabled: false,
+                        condition: { type: 'CARD_CONTAINS_RANK', rank: 7 },
+                        effects: [{ type: 'GIVE_HAND', countDataKey: 'card_count_rank_7', defaultCount: 1 }],
+                        priority: 60
                     }
                 ]
             }
@@ -909,10 +995,14 @@
                 <div class="config-item">
                     <label>タイミング</label>
                     <select onchange="updateRuleConfig(${index}, 'timing', this.value)">
-                        <option value="AFTER_PLAY" ${rule.timing === 'AFTER_PLAY' ? 'selected' : ''}>AFTER_PLAY</option>
-                        <option value="AFTER_CARD_PLAYED" ${rule.timing === 'AFTER_CARD_PLAYED' ? 'selected' : ''}>AFTER_CARD_PLAYED</option>
                         <option value="ON_CARD_PLAYED" ${rule.timing === 'ON_CARD_PLAYED' ? 'selected' : ''}>ON_CARD_PLAYED</option>
-                        <option value="BEFORE_PLAY" ${rule.timing === 'BEFORE_PLAY' ? 'selected' : ''}>BEFORE_PLAY</option>
+                        <option value="AFTER_CARD_PLAYED" ${rule.timing === 'AFTER_CARD_PLAYED' ? 'selected' : ''}>AFTER_CARD_PLAYED</option>
+                        <option value="ON_PASS" ${rule.timing === 'ON_PASS' ? 'selected' : ''}>ON_PASS</option>
+                        <option value="ON_TURN_START" ${rule.timing === 'ON_TURN_START' ? 'selected' : ''}>ON_TURN_START</option>
+                        <option value="ON_TURN_END" ${rule.timing === 'ON_TURN_END' ? 'selected' : ''}>ON_TURN_END</option>
+                        <option value="ON_FIELD_CLEARED" ${rule.timing === 'ON_FIELD_CLEARED' ? 'selected' : ''}>ON_FIELD_CLEARED</option>
+                        <option value="ON_GAME_START" ${rule.timing === 'ON_GAME_START' ? 'selected' : ''}>ON_GAME_START</option>
+                        <option value="ON_PLAYER_FINISHED" ${rule.timing === 'ON_PLAYER_FINISHED' ? 'selected' : ''}>ON_PLAYER_FINISHED</option>
                     </select>
                 </div>
                 <div class="config-item">
@@ -927,6 +1017,8 @@
                         <option value="CARD_CONTAINS_RANK" ${rule.condition.type === 'CARD_CONTAINS_RANK' ? 'selected' : ''}>CARD_CONTAINS_RANK</option>
                         <option value="CardCount" ${rule.condition.type === 'CardCount' ? 'selected' : ''}>CardCount</option>
                         <option value="CARD_COUNT" ${rule.condition.type === 'CARD_COUNT' ? 'selected' : ''}>CARD_COUNT</option>
+                        <option value="AlwaysTrue" ${rule.condition.type === 'AlwaysTrue' ? 'selected' : ''}>AlwaysTrue</option>
+                        <option value="ALWAYS_TRUE" ${rule.condition.type === 'ALWAYS_TRUE' ? 'selected' : ''}>ALWAYS_TRUE</option>
                     </select>
                 </div>
             `;
@@ -948,11 +1040,8 @@
                             <option value="11" ${rule.condition.rank == 11 ? 'selected' : ''}>J (11)</option>
                             <option value="12" ${rule.condition.rank == 12 ? 'selected' : ''}>Q (12)</option>
                             <option value="13" ${rule.condition.rank == 13 ? 'selected' : ''}>K (13)</option>
-                            <option value="1" ${rule.condition.rank == 1 ? 'selected' : ''}>A (1)</option>
-                            <option value="2" ${rule.condition.rank == 2 ? 'selected' : ''}>2</option>
-                            <option value="J" ${rule.condition.rank === 'J' ? 'selected' : ''}>J</option>
-                            <option value="8" ${rule.condition.rank === '8' ? 'selected' : ''}>8</option>
-                            <option value="5" ${rule.condition.rank === '5' ? 'selected' : ''}>5</option>
+                            <option value="14" ${rule.condition.rank == 14 ? 'selected' : ''}>A (14)</option>
+                            <option value="15" ${rule.condition.rank == 15 ? 'selected' : ''}>2 (15)</option>
                         </select>
                     </div>
                 `;
@@ -980,6 +1069,7 @@
             
             // エフェクトタイプの設定
             const effectType = rule.effects && rule.effects[0] ? rule.effects[0].type : 'ClearField';
+            const effectTypeUpper = (effectType || '').toUpperCase();
             configHtml += `
                 <div class="config-item">
                     <label>エフェクトタイプ</label>
@@ -992,18 +1082,44 @@
                         <option value="J_BACK" ${effectType === 'J_BACK' ? 'selected' : ''}>J_BACK</option>
                         <option value="SkipNextPlayer" ${effectType === 'SkipNextPlayer' ? 'selected' : ''}>SkipNextPlayer</option>
                         <option value="SKIP_NEXT_PLAYER" ${effectType === 'SKIP_NEXT_PLAYER' ? 'selected' : ''}>SKIP_NEXT_PLAYER</option>
+                        <option value="Reverse" ${effectType === 'Reverse' ? 'selected' : ''}>Reverse</option>
+                        <option value="REVERSE" ${effectType === 'REVERSE' ? 'selected' : ''}>REVERSE</option>
+                        <option value="GiveHand" ${effectType === 'GiveHand' ? 'selected' : ''}>GiveHand</option>
+                        <option value="GIVE_HAND" ${effectType === 'GIVE_HAND' ? 'selected' : ''}>GIVE_HAND</option>
                     </select>
                 </div>
             `;
             
             // スキップ人数の設定（SkipNextPlayerの場合）
-            if (effectType === 'SkipNextPlayer' || effectType === 'SKIP_NEXT_PLAYER') {
+            if (effectTypeUpper === 'SKIP_NEXT_PLAYER') {
                 const skipCount = rule.effects && rule.effects[0] && rule.effects[0].skipCount ? rule.effects[0].skipCount : 1;
                 configHtml += `
                     <div class="config-item">
                         <label>スキップ人数</label>
                         <input type="number" min="1" max="4" value="${skipCount}" 
                                onchange="updateRuleConfig(${index}, 'effects.0.skipCount', this.value)">
+                    </div>
+                `;
+            }
+
+            if (effectTypeUpper === 'GIVE_HAND') {
+                const countKey = rule.effects && rule.effects[0] && rule.effects[0].countDataKey
+                    ? rule.effects[0].countDataKey
+                    : 'card_count_rank_7';
+                const defaultCount = rule.effects && rule.effects[0] && rule.effects[0].defaultCount != null
+                    ? rule.effects[0].defaultCount
+                    : 1;
+                configHtml += `
+                    <div class="config-item">
+                        <label>渡す枚数のデータキー</label>
+                        <input type="text" value="${countKey}"
+                               onchange="updateRuleConfig(${index}, 'effects.0.countDataKey', this.value)"
+                               placeholder="例: card_count_rank_7">
+                    </div>
+                    <div class="config-item">
+                        <label>デフォルト枚数</label>
+                        <input type="number" min="1" max="13" value="${defaultCount}"
+                               onchange="updateRuleConfig(${index}, 'effects.0.defaultCount', this.value)">
                     </div>
                 `;
             }
@@ -1066,7 +1182,13 @@
             }
             
             // ルール名や説明が変更された場合、UIも更新
-            if (path === 'name' || path === 'description') {
+            const needsRerender =
+                path === 'name' ||
+                path === 'description' ||
+                path === 'condition.type' ||
+                (path.startsWith('effects.') && path.endsWith('.type'));
+
+            if (needsRerender) {
                 renderRules();
             }
         }
