@@ -41,7 +41,7 @@ public class RuleDto {
     private Integer priority = 0;
     
     @JsonProperty("enabled")
-    private Boolean enabled = true;
+    private Boolean enabled;
     
     // デフォルトコンストラクタ（Jacksonに必要）
     public RuleDto() {

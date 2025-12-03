@@ -35,6 +35,9 @@ public class EffectFactory {
                 
             case "SKIP_NEXT_PLAYER":
                 return createSkipNextPlayerEffect(effectData);
+
+            case "GIVE_HAND":
+                return createGiveHandEffect(effectData);
                 
             case "J_BACK":
                 return new JBackEffect();
@@ -45,6 +48,22 @@ public class EffectFactory {
             default:
                 throw new IllegalArgumentException("Unknown effect type: " + type);
         }
+    }
+
+    /**
+     * GiveHandEffectを生成
+     */
+    private static GiveHandEffect createGiveHandEffect(Map<String, Object> data) {
+        Object keyObj = data.get("countDataKey");
+        if (keyObj == null) {
+            throw new IllegalArgumentException("countDataKey is required for GIVE_HAND effect");
+        }
+        String countDataKey = keyObj.toString();
+        int defaultCount = 1;
+        if (data.containsKey("defaultCount")) {
+            defaultCount = parseInteger(data.get("defaultCount"));
+        }
+        return new GiveHandEffect(countDataKey, defaultCount);
     }
     
     /**

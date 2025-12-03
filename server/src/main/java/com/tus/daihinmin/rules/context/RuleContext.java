@@ -4,6 +4,7 @@ import com.tus.daihinmin.engine.Card;
 import com.tus.daihinmin.engine.Move;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
 
 /**
  * ルール評価時のコンテキスト
@@ -28,6 +29,9 @@ public class RuleContext {
     private boolean shouldSkipNextPlayer;
     private int skipCount;
     
+    // 動的データストレージ（ConditionからEffectへデータを渡すため）
+    private final Map<String, Object> data;
+    
     // ビルダーパターンで構築
     private RuleContext(Builder builder) {
         this.playerId = builder.playerId;
@@ -45,6 +49,7 @@ public class RuleContext {
         this.shouldClearField = false;
         this.shouldSkipNextPlayer = false;
         this.skipCount = 0;
+        this.data = new HashMap<>();
     }
     
     // Getters
@@ -141,6 +146,71 @@ public class RuleContext {
      */
     public List<Card> getCurrentPlayerHand() {
         return playerHands != null ? playerHands.get(playerId) : null;
+    }
+    
+    /**
+     * 動的データを設定
+     * ConditionがEffectに渡したいデータを保存する
+     * 
+     * @param key データのキー
+     * @param value データの値
+     */
+    public void setData(String key, Object value) {
+        data.put(key, value);
+    }
+    
+    /**
+     * 動的データを取得
+     * 
+     * @param key データのキー
+     * @return データの値（存在しない場合はnull）
+     */
+    public Object getData(String key) {
+        return data.get(key);
+    }
+    
+    /**
+     * 動的データを型安全に取得
+     * 
+     * @param key データのキー
+     * @param type 期待する型のクラス
+     * @return データの値（存在しない場合や型が合わない場合はnull）
+     */
+    public <T> T getData(String key, Class<T> type) {
+        Object value = data.get(key);
+        if (value != null && type.isInstance(value)) {
+            return type.cast(value);
+        }
+        return null;
+    }
+    
+    /**
+     * 動的データをInteger型で取得
+     * 
+     * @param key データのキー
+     * @param defaultValue データが存在しない場合のデフォルト値
+     * @return データの値
+     */
+    public int getIntData(String key, int defaultValue) {
+        Integer value = getData(key, Integer.class);
+        return value != null ? value : defaultValue;
+    }
+    
+    /**
+     * 動的データが存在するか確認
+     * 
+     * @param key データのキー
+     * @return データが存在する場合true
+     */
+    public boolean hasData(String key) {
+        return data.containsKey(key);
+    }
+    
+    /**
+     * すべての動的データをクリア
+     */
+    public void clearData() {
+        data.clear();
     }
     
     /**

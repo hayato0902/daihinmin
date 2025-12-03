@@ -6,6 +6,10 @@ import com.tus.daihinmin.rules.context.RuleContext;
 /**
  * 出されたカードに特定のランク（数字）が含まれているかを判定する条件
  * 例: 8切りルールの条件として「8が含まれている」
+ * 
+ * このConditionは、指定されたランクの枚数をカウントし、
+ * RuleContextに保存します。Effectはこの情報を使用できます。
+ * データキー: "card_count_rank_[ランク番号]"
  */
 public class CardContainsRankCondition implements Condition {
     private final int rank;
@@ -25,14 +29,20 @@ public class CardContainsRankCondition implements Condition {
             return false;
         }
         
-        // 出されたカードの中に指定されたランクが含まれているかチェック
+        // 出されたカードの中に指定されたランクが何枚含まれているかカウント
+        int count = 0;
         for (Card card : context.getPlayedCards()) {
             if (card.getRank().getValue() == rank) {
-                return true;
+                count++;
             }
         }
         
-        return false;
+        // カウント結果をコンテキストに保存（Effectで使用可能）
+        String dataKey = getDataKey();
+        context.setData(dataKey, count);
+        
+        // 1枚以上含まれていればtrue
+        return count > 0;
     }
     
     @Override
@@ -45,6 +55,15 @@ public class CardContainsRankCondition implements Condition {
      */
     public int getRank() {
         return rank;
+    }
+    
+    /**
+     * このConditionがRuleContextに保存するデータのキーを取得
+     * 
+     * @return データキー
+     */
+    public String getDataKey() {
+        return "card_count_rank_" + rank;
     }
     
     @Override

@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import com.tus.daihinmin.rules.GameRule;
 import com.tus.daihinmin.rules.RuleEngine;
 import com.tus.daihinmin.rules.context.RuleContext;
@@ -169,6 +171,7 @@ public class GameEngine {
             boolean eightCutTriggered = false;
             boolean skipTriggered = false;
             int skipCount = 0;
+            GameContext.PendingSevenPass pendingSevenPass = null;
             
             // スペ3返し判定: 直前の場にジョーカーが1枚だけあり、今回が単体のスペード3なら8切り相当で場を流す
             if (isSpade3Counter(previousLast, move)) {
@@ -246,6 +249,20 @@ public class GameEngine {
                 
                 logger.info("ルール評価完了 - 革命={}, Jバック={}, リバース={}, 8切り={}, スキップ={}", 
                     revolutionTriggered, jBackTriggered, reverseTriggered, eightCutTriggered, skipTriggered);
+
+                // 7渡し（またはGiveHandEffect系）の要求を処理
+                pendingSevenPass = prepareSevenPassFromRuleContext(
+                    context,
+                    playerId,
+                    move,
+                    ruleContext,
+                    jBackTriggered,
+                    reverseTriggered,
+                    eightCutTriggered,
+                    revolutionTriggered,
+                    skipTriggered,
+                    skipCount
+                );
             } else {
                 // 旧システム（互換性のため残す）
                 logger.info("旧ルールシステムを使用");
@@ -302,19 +319,37 @@ public class GameEngine {
                     context.setSkipCount(skipCount);
                     logger.info("スキップ効果発動！{} 人スキップされます。", skipCount);
                 }
-            }
-            GameContext.PendingSevenPass pendingSevenPass = prepareSevenPassIfNeeded(
-                context,
-                playerId,
-                move,
-                jBackTriggered,
-                reverseTriggered,
-                eightCutTriggered,
-                revolutionTriggered,
-                skipTriggered,
-                skipCount
-            );
 
+                if (context.getRule() != null && context.getRule().isEnableSevenPass()) {
+                    pendingSevenPass = prepareSevenPassIfNeeded(
+                        context,
+                        playerId,
+                        move,
+                        jBackTriggered,
+                        reverseTriggered,
+                        eightCutTriggered,
+                        revolutionTriggered,
+                        skipTriggered,
+                        skipCount
+                    );
+                } else {
+                    context.clearPendingSevenPass();
+                }
+            }
+            if (context.getRuleSet() == null && context.getRule() == null) {
+                pendingSevenPass = prepareSevenPassIfNeeded(
+                    context,
+                    playerId,
+                    move,
+                    jBackTriggered,
+                    reverseTriggered,
+                    eightCutTriggered,
+                    revolutionTriggered,
+                    skipTriggered,
+                    skipCount
+                );
+            }
+            
             if (pendingSevenPass != null) {
                 String messageText = String.format(
                     "Select %d card(s) to pass",
@@ -353,7 +388,7 @@ public class GameEngine {
         }
     }
 
-
+    
     // --- 7渡し関連処理 start ---
     private GameResult finalizeTurn(
         GameContext context,
@@ -420,6 +455,117 @@ public class GameEngine {
         }
     
         return new GameResult(true, message, jBackTriggered, reverseTriggered, eightCutTriggered, revolutionTriggered, playerFinished, gameFinished, playerRank, skipTriggered, skipCount);
+    }
+
+    /**
+     * ルールエンジン経由で要求されたカード受け渡しを準備する
+     * GiveHandEffect がセットした RuleContext のデータを参照し、フロントエンドでの選択待ち状態を作る。
+     */
+    private GameContext.PendingSevenPass prepareSevenPassFromRuleContext(
+        GameContext context,
+        String playerId,
+        Move move,
+        RuleContext ruleContext,
+        boolean jBackTriggered,
+        boolean reverseTriggered,
+        boolean eightCutTriggered,
+        boolean revolutionTriggered,
+        boolean skipTriggered,
+        int skipCount
+    ) {
+        if (ruleContext == null) {
+            return null;
+        }
+
+        int required = resolveRequiredGiveHandCount(ruleContext, move);
+        if (required <= 0) {
+            context.clearPendingSevenPass();
+            return null;
+        }
+
+        List<Card> giverHand = context.getPlayerHands().get(playerId);
+        int available = giverHand != null ? giverHand.size() : 0;
+        if (available <= 0) {
+            logger.info("7渡し対象の手札がありません: {}", playerId);
+            return null;
+        }
+        if (required > available) {
+            logger.warn("7渡しの要求枚数が手札を超えています ({}>{}), 手札枚数に調整します", required, available);
+            required = available;
+        }
+        if (required <= 0) {
+            return null;
+        }
+
+        String targetId = ruleContext.getData("give_hand_to", String.class);
+        List<Card> targetHand = targetId != null ? context.getPlayerHands().get(targetId) : null;
+        if (targetId == null || targetId.trim().isEmpty() || context.getFinishedPlayers().contains(targetId) || targetHand == null || targetHand.isEmpty()) {
+            targetId = getNextPlayerId(context, playerId);
+        }
+        if (targetId == null) {
+            logger.warn("7渡しの対象プレイヤーが見つかりません");
+            return null;
+        }
+
+        GameContext.PendingSevenPass pending = new GameContext.PendingSevenPass(
+            playerId,
+            targetId,
+            required,
+            jBackTriggered,
+            reverseTriggered,
+            eightCutTriggered,
+            revolutionTriggered,
+            skipTriggered,
+            skipCount
+        );
+        context.setPendingSevenPass(pending);
+        return pending;
+    }
+
+    private int resolveRequiredGiveHandCount(RuleContext ruleContext, Move move) {
+        if (ruleContext == null) {
+            return (move != null) ? move.countSevens() : 0;
+        }
+
+        if (ruleContext.hasData("give_hand_required")) {
+            int required = ruleContext.getIntData("give_hand_required", 0);
+            if (required > 0) {
+                return required;
+            }
+        }
+
+        if (ruleContext.hasData("give_hand_count")) {
+            int required = ruleContext.getIntData("give_hand_count", 0);
+            if (required > 0) {
+                return required;
+            }
+        }
+
+        if (move == null) {
+            return 0;
+        }
+
+        Set<Integer> inspectedRanks = new LinkedHashSet<>();
+        for (Card card : move.getCards()) {
+            if (card == null || card.getRank() == null) {
+                continue;
+            }
+            int rankValue = card.getRank().getValue();
+            if (!inspectedRanks.add(rankValue)) {
+                continue;
+            }
+
+            String dataKey = "card_count_rank_" + rankValue;
+            if (!ruleContext.hasData(dataKey)) {
+                continue;
+            }
+            int count = ruleContext.getIntData(dataKey, 0);
+            if (count > 0) {
+                return count;
+            }
+        }
+
+        return 0;
     }
 
     private GameContext.PendingSevenPass prepareSevenPassIfNeeded(

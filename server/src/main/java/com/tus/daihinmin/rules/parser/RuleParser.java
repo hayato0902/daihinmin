@@ -311,6 +311,19 @@ public class RuleParser {
         builder.addRule(reverseRule);
         
 
+        // 7渡しルール
+        Rule sevenPassRule = new Rule.Builder()
+                .id("seven_pass")
+                .name("7渡し")
+                .description("7が出されたら、7の枚数分のカードを次のプレイヤーに渡す")
+                .timing(RuleTiming.AFTER_CARD_PLAYED)
+                .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(7))
+                .addEffect(com.tus.daihinmin.rules.effect.GiveHandEffect.forRank(7))
+                .priority(60)
+                .enabled(true)
+                .build();
+        builder.addRule(sevenPassRule);
+        
         return builder.build();
     }
     
