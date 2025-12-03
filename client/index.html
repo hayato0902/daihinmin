@@ -1233,17 +1233,24 @@
           });
 
           // ゲーム開始直後にプレイヤーとカード枚数を盤面へ即表示
+          // currentPlayerId を使って現在ターンのプレイヤーを正確に判定
+          const currentTurnId = data.currentPlayerId || null;
+          
           const playersForDisplay = data.players.map(p => ({
             id: p.playerId,
             seat: p.seat,
             name: p.playerName,
             cardCount: p.cardCount,
-            isCurrentTurn: !!(data.currentPlayerName && data.currentPlayerName === p.playerName),
+            isCurrentTurn: currentTurnId !== null && currentTurnId === p.playerId,
             isFinished: false,
             rankTitle: p.rankTitle || null,
             isCpu: p.isCpu || false,
             lastAction: null
           }));
+          
+          console.log('GAME_START - currentPlayerId:', currentTurnId);
+          console.log('GAME_START - players:', data.players.map(p => ({ id: p.playerId, name: p.playerName })));
+          
           renderPlayersInfo(playersForDisplay);
           updatePlayersDisplay();
         }
