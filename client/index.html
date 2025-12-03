@@ -1504,25 +1504,43 @@
         }
       }
 
-      function createRoom() { 
+      function createRoom() {
         if (ws && ws.readyState === WebSocket.OPEN) {
           const playerCount = document.getElementById("playerCount").value;
           const roomId = document.getElementById("roomIdInput").value.trim();
           const playerName =
             document.getElementById("playerName").value || "Player";
-          const ruleSetId = document.getElementById("ruleSetSelect").value || "default";
-          
-          // JSON形式でメッセージを送信
-          const msg = {
+          const selectedValue = document.getElementById("ruleSetSelect").value || "default";
+
+          const defaultRuleIds = ["default", "beginner_mode", "advanced_rules"];
+
+          let msg = {
             type: "CREATE_ROOM",
             roomId: roomId,
             name: playerName,
-            seats: parseInt(playerCount) || 2,
-            ruleSetId: ruleSetId
+            seats: parseInt(playerCount) || 2
           };
+
+          if (defaultRuleIds.includes(selectedValue)) {
+            // デフォルトルールは ID を送信
+            msg.ruleSetId = selectedValue;
+          } else {
+            // カスタムルールは JSON を文字列化して送信
+            const customRuleSets = JSON.parse(localStorage.getItem("customRuleSets") || "{}");
+            const customRuleSet = customRuleSets[selectedValue];
+            if (customRuleSet) {
+              msg.ruleSetJson = JSON.stringify(customRuleSet);  // ← ここを文字列化
+            } else {
+              console.error("Custom rule set not found:", selectedValue);
+              msg.ruleSetId = "default"; // fallback
+            }
+          }
+
           const msgJson = JSON.stringify(msg);
+          // ここで送信内容を確認
+          console.log("Sending CREATE_ROOM message:", msgJson);
           ws.send(msgJson);
-          log(`部屋を作成: ${roomId} (ルール: ${ruleSetId})`);
+          log(`部屋を作成: ${roomId} (ルール: ${selectedValue})`);
         }
       }
 
