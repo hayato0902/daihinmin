@@ -189,8 +189,8 @@ public class GameEngine {
                 context.getConsecutivePasses(),
                 context.isRevolutionActive(),
                 context.isJBackActive(),
-                context.isReverseActive(),
-                context.isSequenceActive()
+                context.isSequenceActive(),
+                context.isReverseActive()
             );
             
             // RuleSetが設定されている場合はルールエンジンを使用
