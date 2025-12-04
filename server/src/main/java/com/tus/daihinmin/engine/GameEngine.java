@@ -155,6 +155,7 @@ public class GameEngine {
             // 場の状態を更新
             context.setLastMove(move);
             context.setLastPlayerId(playerId);
+            context.addPlayedCards(move.getCards());
             
             // カードが出されたので連続パス数をリセット
             context.resetPassCount();
@@ -906,6 +907,7 @@ public class GameEngine {
         private boolean gameFinished = false;
         private int skipCount = 0; // 何人スキップするか
         private PendingSevenPass pendingSevenPass;
+        private List<Card> playedCardHistory = new ArrayList<>();
 
         
         // Getters and Setters
@@ -1007,6 +1009,22 @@ public class GameEngine {
             return playerRankings.size() + 1;
         }
 
+        public void addPlayedCards(List<Card> cards) {
+            if (cards == null || cards.isEmpty()) {
+                return;
+            }
+            for (Card card : cards) {
+                if (card == null) {
+                    continue;
+                }
+                playedCardHistory.add(new Card(card.getSuit(), card.getRank()));
+            }
+        }
+
+        public List<Card> getPlayedCardHistory() {
+            return Collections.unmodifiableList(playedCardHistory);
+        }
+
         public static class PendingSevenPass {
             private final String giverId;
             private final String targetId;
@@ -1050,6 +1068,7 @@ public class GameEngine {
             public boolean isSkipTriggered() { return skipTriggered; }
             public int getSkipCount() { return skipCount; }
         }
+
     }
     
     /**

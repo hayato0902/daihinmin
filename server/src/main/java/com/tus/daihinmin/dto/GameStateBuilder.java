@@ -65,6 +65,7 @@ public class GameStateBuilder {
         
         // 場の情報を設定
         message.setField(buildField());
+        message.setFieldHistory(buildFieldHistory());
         
         // ゲームステータスを設定
         message.setGameStatus(buildGameStatus());
@@ -123,6 +124,39 @@ public class GameStateBuilder {
         String playerName = playerNames.getOrDefault(lastPlayerId, "Unknown");
         
         return new FieldInfo(fieldCards, lastPlayerId, playerName);
+    }
+
+    /**
+     * 流れた場の履歴を構築
+     */
+    private List<String> buildFieldHistory() {
+        List<Card> history = context.getPlayedCardHistory();
+        if (history == null || history.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        return history.stream()
+                .sorted((a, b) -> {
+                    int rankCompare = Integer.compare(
+                            a.getRank().getValue(),
+                            b.getRank().getValue()
+                    );
+                    if (rankCompare != 0) {
+                        return rankCompare;
+                    }
+                    if (a.getSuit() == null && b.getSuit() == null) {
+                        return 0;
+                    }
+                    if (a.getSuit() == null) {
+                        return 1;
+                    }
+                    if (b.getSuit() == null) {
+                        return -1;
+                    }
+                    return a.getSuit().ordinal() - b.getSuit().ordinal();
+                })
+                .map(Card::toString)
+                .collect(Collectors.toList());
     }
     
     /**

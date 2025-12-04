@@ -22,6 +22,9 @@ public class GameStateMessage {
     
     @JsonProperty("field")
     private FieldInfo field;
+
+    @JsonProperty("fieldHistory")
+    private List<String> fieldHistory;
     
     @JsonProperty("gameStatus")
     private GameStatus gameStatus;
@@ -51,6 +54,7 @@ public class GameStateMessage {
         this.events = new ArrayList<>();
         this.finalRankings = new ArrayList<>();
         this.gameStatus = new GameStatus();
+        this.fieldHistory = new ArrayList<>();
     }
     
     // Getters and Setters
@@ -85,6 +89,14 @@ public class GameStateMessage {
     
     public void setField(FieldInfo field) {
         this.field = field;
+    }
+
+    public List<String> getFieldHistory() {
+        return fieldHistory;
+    }
+
+    public void setFieldHistory(List<String> fieldHistory) {
+        this.fieldHistory = fieldHistory;
     }
     
     public GameStatus getGameStatus() {
