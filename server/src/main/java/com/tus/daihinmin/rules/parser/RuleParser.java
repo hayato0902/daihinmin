@@ -339,6 +339,9 @@ public class RuleParser {
                 .build();
         builder.addRule(sevenPassRule);
         
+        // ジョーカー枚数を1枚に設定
+        builder.jokerCount(1);
+        
         return builder.build();
     }
     
