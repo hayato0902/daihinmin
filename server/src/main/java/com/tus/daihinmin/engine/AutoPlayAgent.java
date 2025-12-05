@@ -31,6 +31,7 @@ public class AutoPlayAgent {
     public interface AutoPlayCallback {
         void onAutoPlay(String playerId, String move, String roomId);
         void onAutoPass(String playerId, String roomId);
+        void onAutoSevenPass(String playerId, String roomId);
     }
     
     public void setGameEngine(GameEngine gameEngine) {
@@ -75,6 +76,11 @@ public class AutoPlayAgent {
         if (!isAutoPlay(currentPlayerId)) {
             return;
         }
+
+        // 7渡しのカード選択が必要であれば通常の自動プレイ処理に入る前に解決する
+        if (handlePendingSevenPass(roomId, currentPlayerId, gameContext)) {
+            return;
+        }
         
         // 手札が0枚のプレイヤーはスキップ
         List<Card> playerHand = gameContext.getPlayerHands().get(currentPlayerId);
@@ -96,6 +102,9 @@ public class AutoPlayAgent {
      * 自動プレイを実行
      */
     private void executeAutoPlay(String roomId, String playerId, GameEngine.GameContext gameContext) {
+        if (handlePendingSevenPass(roomId, playerId, gameContext)) {
+            return;
+        }
         String move = findBestMove(gameContext, playerId);
         
         if (move != null) {
@@ -155,23 +164,7 @@ public class AutoPlayAgent {
                 }))
                 .orElse(null);
     }
-    // --- 7渡し 変更点 start (AutoPlayAgent.java に追記) ---
-/** 手札から最弱 n 枚を返す（革命/Jバックを考慮した簡易版） */
-public List<Card> pickWeakestNCards(List<Card> hand, int n, boolean revolutionActive, boolean jBackActive) {
-    if (hand == null || hand.isEmpty() || n <= 0) return new ArrayList<>();
-    List<Card> sorted = new ArrayList<>(hand);
-    // GameEngine と同じ比較基準にしておくと安全
-    sorted.sort((a, b) -> {
-        int va = a.getRank().getValue();
-        int vb = b.getRank().getValue();
-        boolean reversed = revolutionActive ^ jBackActive;
-        if (!reversed) return Integer.compare(va, vb);
-        else           return Integer.compare(vb, va);
-    });
-    if (n > sorted.size()) n = sorted.size();
-    return new ArrayList<>(sorted.subList(0, n));
-}
-// --- 7渡し 変更点 end ---
+
 
     /**
      * 出せる最弱の手を見つける
@@ -307,6 +300,24 @@ public List<Card> pickWeakestNCards(List<Card> hand, int n, boolean revolutionAc
                 .orElse(null);
         
         return weakestMove != null ? weakestMove.toString() : null;
+    }
+    
+    /**
+     * 7渡し選択待ちであればUI操作を待たずに自動選択を実行する
+     */
+    private boolean handlePendingSevenPass(String roomId, String playerId, GameEngine.GameContext gameContext) {
+        if (gameContext == null || !gameContext.isAwaitingSevenPassSelection()) {
+            return false;
+        }
+        GameEngine.GameContext.PendingSevenPass pending = gameContext.getPendingSevenPass();
+        if (pending == null || !playerId.equals(pending.getGiverId())) {
+            return false;
+        }
+        logger.info("Auto player {} は7渡し選択待ちのため自動選択を実行します", playerId);
+        if (callback != null) {
+            callback.onAutoSevenPass(playerId, roomId);
+        }
+        return true;
     }
     
     /**

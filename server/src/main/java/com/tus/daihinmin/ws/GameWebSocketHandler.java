@@ -85,6 +85,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             public void onAutoPass(String playerId, String roomId) {
                 handleAutoPass(playerId, roomId);
             }
+
+            @Override
+            public void onAutoSevenPass(String playerId, String roomId) {
+                handleAutoSevenPass(playerId, roomId);
+            }
         });
     }
 
@@ -900,6 +905,36 @@ logger.info("ruleSetJson raw value: {}", raw);
             }
         } catch (IOException e) {
             logger.error("Failed to handle auto pass: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 自動プレイ時の7渡しカード選択処理
+     */
+    private void handleAutoSevenPass(String playerId, String roomId) {
+        try {
+            GameEngine.GameContext gameContext = gameStateStore.get(roomId);
+            if (gameContext == null) {
+                logger.warn("Game context not found for auto seven pass in room {}", roomId);
+                return;
+            }
+
+            GameEngine.GameContext.PendingSevenPass pending = gameContext.getPendingSevenPass();
+            if (pending == null || !playerId.equals(pending.getGiverId())) {
+                logger.info("No pending seven pass for auto player {} in room {}", playerId, roomId);
+                return;
+            }
+
+            GameEngine.GameResult result = gameEngine.resolvePendingSevenPassAutomatically(gameContext);
+            if (result.isSuccess()) {
+                messagingService.broadcastGameState(roomId, gameContext, result);
+                autoPlayAgent.checkAndScheduleAutoPlay(roomId, gameContext.getCurrentPlayerId(), gameContext);
+                logger.info("Auto player {} completed seven pass in room {}", playerId, roomId);
+            } else {
+                logger.warn("Auto seven pass failed for player {} in room {}: {}", playerId, roomId, result.getMessage());
+            }
+        } catch (IOException e) {
+            logger.error("Failed to handle auto seven pass: {}", e.getMessage(), e);
         }
     }
 
