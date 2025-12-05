@@ -32,14 +32,23 @@ public class GameEngine {
     /**
      * ゲームを初期化（手札分配など）
      */
-    public GameContext initializeGame(String roomId, int seats, List<String> playerIds, GameRule rule) {
+    public GameContext initializeGame(String roomId, int seats, List<String> playerIds, GameRule rule, RuleSet ruleSet) {
         logger.info("===== GameEngine ruleオンオフ版が読み込まれました =====");
 
         GameContext context = new GameContext(roomId);
         context.setRule(rule);
         
-        // デッキを作成（ジョーカー枚数は将来的に設定可能にする）
-        int jokerCount = 1; // 将来的にはruleやconfigから取得
+        // RuleSetが指定されている場合は設定
+        if (ruleSet != null) {
+            context.setRuleSet(ruleSet);
+            logger.info("RuleSet applied: {}", ruleSet.getName());
+        }
+        
+        // ジョーカー枚数を取得（RuleSetから、なければデフォルト1枚）
+        int jokerCount = (ruleSet != null) ? ruleSet.getJokerCount() : 1;
+        logger.info("ジョーカー枚数: {}枚", jokerCount);
+        
+        // デッキを作成
         List<Card> deck = createDeck(jokerCount);
         Collections.shuffle(deck);
         

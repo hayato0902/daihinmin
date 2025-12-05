@@ -12,7 +12,6 @@ import com.tus.daihinmin.engine.Card.Suit;
  * 大富豪の手（プレイする出し方）
  */
 public class Move {
-    
     public enum Type {
         SINGLE,     // 単体
         PAIR,       // ペア

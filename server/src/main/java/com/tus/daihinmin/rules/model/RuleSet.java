@@ -17,6 +17,7 @@ public class RuleSet {
     private final String id;
     private final String name;
     private final String description;
+    private final int jokerCount;
     private final List<Rule> rules;
     private final Map<RuleTiming, List<Rule>> rulesByTiming;
     
@@ -29,9 +30,17 @@ public class RuleSet {
      * @param rules ルールのリスト
      */
     public RuleSet(String id, String name, String description, List<Rule> rules) {
+        this(id, name, description, rules, 0);
+    }
+
+    /**
+     * 新しいコンストラクタ: ジョーカー枚数を含める
+     */
+    public RuleSet(String id, String name, String description, List<Rule> rules, int jokerCount) {
         this.id = id;
         this.name = name;
         this.description = description;
+        this.jokerCount = jokerCount;
         this.rules = new ArrayList<>(rules);
         this.rulesByTiming = indexRulesByTiming(this.rules);
     }
@@ -85,6 +94,13 @@ public class RuleSet {
      */
     public String getDescription() {
         return description;
+    }
+
+    /**
+     * ルールセットに含めるジョーカー枚数を取得
+     */
+    public int getJokerCount() {
+        return jokerCount;
     }
     
     /**
@@ -194,6 +210,7 @@ public class RuleSet {
         private String name;
         private String description;
         private List<Rule> rules = new ArrayList<>();
+        private int jokerCount = 0;
         
         public Builder id(String id) {
             this.id = id;
@@ -219,6 +236,11 @@ public class RuleSet {
             this.rules = new ArrayList<>(rules);
             return this;
         }
+
+        public Builder jokerCount(int jokerCount) {
+            this.jokerCount = jokerCount;
+            return this;
+        }
         
         public RuleSet build() {
             if (id == null || id.isEmpty()) {
@@ -228,7 +250,7 @@ public class RuleSet {
                 throw new IllegalStateException("RuleSet name is required");
             }
             
-            return new RuleSet(id, name, description, rules);
+            return new RuleSet(id, name, description, rules, jokerCount);
         }
     }
 }
