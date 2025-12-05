@@ -70,7 +70,8 @@ public class RuleParser {
             dto.getId(),
             dto.getName(),
             dto.getDescription(),
-            rules
+            rules,
+            dto.getJokerCount() != null ? dto.getJokerCount() : 0
         );
     }
     
@@ -101,7 +102,21 @@ public class RuleParser {
             }
         }
         
-        return new RuleSet(id, name, description, rules);
+        int jokerCount = 0;
+        if (data.containsKey("jokerCount")) {
+            Object jc = data.get("jokerCount");
+            if (jc instanceof Number) {
+                jokerCount = ((Number) jc).intValue();
+            } else if (jc instanceof String) {
+                try {
+                    jokerCount = Integer.parseInt((String) jc);
+                } catch (NumberFormatException e) {
+                    logger.warn("Invalid jokerCount value: {}", jc);
+                }
+            }
+        }
+
+        return new RuleSet(id, name, description, rules, jokerCount);
     }
     
     /**

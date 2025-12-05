@@ -24,6 +24,9 @@ public class RuleSetDto {
     @JsonProperty("description")
     private String description;
     
+    @JsonProperty("jokerCount")
+    private Integer jokerCount;
+    
     @JsonProperty("rules")
     @NotNull(message = "Rules list cannot be null")
     @Valid
@@ -38,6 +41,14 @@ public class RuleSetDto {
         this.name = name;
         this.description = description;
         this.rules = rules;
+    }
+
+    public Integer getJokerCount() {
+        return jokerCount;
+    }
+
+    public void setJokerCount(Integer jokerCount) {
+        this.jokerCount = jokerCount;
     }
     
     // Getters and Setters

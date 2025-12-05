@@ -498,7 +498,7 @@ logger.info("ruleSetJson raw value: {}", raw);
         
         // RuleSetが設定されている場合はGameRuleを使用しない（nullを渡す）
         GameRule ruleToPass = (ruleSet != null) ? null : rule;
-        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, seats, playerIds, ruleToPass);
+        GameEngine.GameContext gameContext = gameEngine.initializeGame(roomId, seats, playerIds, ruleToPass, ruleSet);
         
         // RuleSetが設定されている場合はGameContextに設定
         if (ruleSet != null) {
@@ -548,7 +548,7 @@ logger.info("ruleSetJson raw value: {}", raw);
                 gameStarted.setCurrentPlayerId(gameContext.getCurrentPlayerId());
                 gameStarted.setCurrentPlayerName(currentPlayerName);
                 
-                // 全プレイヤー情報を追加
+                // 全プレイヤー情報の追加
                 for (RoomManager.Player player : room.getPlayers().values()) {
                     List<com.tus.daihinmin.engine.Card> playerHand = gameContext.getPlayerHands().get(player.getPlayerId());
                     int cardCount = playerHand != null ? playerHand.size() : 0;

@@ -32,49 +32,85 @@ public class GameEngine {
     /**
      * ゲームを初期化（手札分配など）
      */
-    public GameContext initializeGame(String roomId, int seats, List<String> playerIds, GameRule rule) {
+    public GameContext initializeGame(String roomId, int seats, List<String> playerIds, GameRule rule, RuleSet ruleSet) {
         logger.info("===== GameEngine ruleオンオフ版が読み込まれました =====");
 
         GameContext context = new GameContext(roomId);
         context.setRule(rule);
-        // デッキを作成してシャッフル
-        List<Card> deck = createDeck();
+        
+        // RuleSetが指定されている場合は設定
+        if (ruleSet != null) {
+            context.setRuleSet(ruleSet);
+            logger.info("RuleSet applied: {}", ruleSet.getName());
+        }
+        
+        // ジョーカー枚数を取得（RuleSetから、なければデフォルト1枚）
+        int jokerCount = (ruleSet != null) ? ruleSet.getJokerCount() : 1;
+        logger.info("ジョーカー枚数: {}枚", jokerCount);
+        
+        // デッキを作成
+        List<Card> deck = createDeck(jokerCount);
         Collections.shuffle(deck);
         
+        logger.info("デッキ作成完了: 総カード数={} (標準52枚 + ジョーカー{}枚)", deck.size(), jokerCount);
         
-        
-        // 手札を分配（各プレイヤー13枚ずつ）
+        // 手札の初期化
         Map<String, List<Card>> hands = new HashMap<>();
+        for (String playerId : playerIds) {
+            hands.put(playerId, new ArrayList<>());
+        }
+        
+        // フェーズ1: 標準デッキ52枚を配る
+        List<Card> standardCards = new ArrayList<>();
+        List<Card> jokerCards = new ArrayList<>();
+        
+        for (Card card : deck) {
+            if (card.getRank() == Card.Rank.JOKER) {
+                jokerCards.add(card);
+            } else {
+                standardCards.add(card);
+            }
+        }
+        
+        logger.info("カード分類: 標準カード{}枚, ジョーカー{}枚", standardCards.size(), jokerCards.size());
+        
+        // 標準カード52枚を均等に配る
         int cardsPerPlayer = 52 / seats;
-        int dealedCards = 0;
+        int remainingCards = 52 % seats;
+        int cardIndex = 0;
         
         for (int i = 0; i < playerIds.size(); i++) {
             String playerId = playerIds.get(i);
-            List<Card> hand = new ArrayList<>();
+            List<Card> hand = hands.get(playerId);
             
+            // 基本枚数を配る
             for (int j = 0; j < cardsPerPlayer; j++) {
-                hand.add(deck.get(i * cardsPerPlayer + j));
-                dealedCards++;
+                hand.add(standardCards.get(cardIndex++));
             }
             
-            // 手札をソート（強い順）
-            Collections.sort(hand, (a, b) -> 
-                Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
-            
-            hands.put(playerId, hand);
+            // 余りのカードを先頭から配る
+            if (i < remainingCards) {
+                hand.add(standardCards.get(cardIndex++));
+            }
         }
         
-        for (int i = 0; dealedCards < 52; i++) {
-          String playerId = playerIds.get(i % seats);
-          List<Card> hand = hands.get(playerId);
-          
-          hand.add(deck.get(dealedCards));
-          dealedCards++;
-          
-          // 手札をソート（強い順）
-          Collections.sort(hand, (a, b) -> 
-              Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
-          
+        logger.info("標準カード配布完了: 配布済み{}枚", cardIndex);
+        
+        // フェーズ2: ジョーカーをランダムに配る
+        for (Card joker : jokerCards) {
+            // ランダムなプレイヤーにジョーカーを配る
+            int randomPlayerIndex = (int) (Math.random() * playerIds.size());
+            String randomPlayerId = playerIds.get(randomPlayerIndex);
+            hands.get(randomPlayerId).add(joker);
+            logger.info("ジョーカーを {} に配布", randomPlayerId);
+        }
+        
+        // 全プレイヤーの手札をソート（強い順）
+        for (String playerId : playerIds) {
+            List<Card> hand = hands.get(playerId);
+            Collections.sort(hand, (a, b) -> 
+                Integer.compare(b.getRank().getValue(), a.getRank().getValue()));
+            logger.info("プレイヤー {} の手札枚数: {}", playerId, hand.size());
         }
         
         context.setPlayerHands(hands);
@@ -807,10 +843,11 @@ public class GameEngine {
     }
     
     /**
-     * 52枚のデッキを作成 + ジョーカーカード
-     * 標準デッキ（52枚）にジョーカーカード（1-2枚）を追加可能
+     * デッキを作成（標準52枚 + 指定枚数のジョーカー）
+     * @param jokerCount ジョーカーの枚数（0～2枚を推奨）
+     * @return 作成されたデッキ
      */
-    private List<Card> createDeck() {
+    private List<Card> createDeck(int jokerCount) {
         List<Card> deck = new ArrayList<>();
         
         // 標準デッキ: 各スート 13 枚（3 ～ A, 2）
@@ -822,10 +859,10 @@ public class GameEngine {
             }
         }
         
-        // ジョーカーカードを追加（オプション）
-        // 標準的には 1～2 枚のジョーカーをゲームに含める
-        deck.add(new Card(null, Card.Rank.JOKER));  // ジョーカー 1 枚
-        // deck.add(new Card(null, Card.Rank.JOKER));  // ジョーカー 2 枚目（必要に応じて有効化）
+        // 指定枚数のジョーカーを追加
+        for (int i = 0; i < jokerCount; i++) {
+            deck.add(new Card(null, Card.Rank.JOKER));
+        }
         
         return deck;
     }
