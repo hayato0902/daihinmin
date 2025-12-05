@@ -680,7 +680,7 @@
                         timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
                         condition: { type: 'CARD_CONTAINS_RANK', rank: 5 },
-                        effects: [{ type: 'SKIP_NEXT_PLAYER', skipCount: 1 }],
+                        effects: [{ type: 'SKIP_NEXT_PLAYER', rank: 5, defaultCount: 1 }],
                         priority: 70
                     },
                     {
@@ -745,7 +745,7 @@
                         timing: 'AFTER_CARD_PLAYED',
                         enabled: false,
                         condition: { type: 'CARD_CONTAINS_RANK', rank: 5 },
-                        effects: [{ type: 'SKIP_NEXT_PLAYER', skipCount: 1 }],
+                        effects: [{ type: 'SKIP_NEXT_PLAYER', rank: 5, defaultCount: 1 }],
                         priority: 70
                     },
                     {
@@ -810,7 +810,7 @@
                         timing: 'AFTER_CARD_PLAYED',
                         enabled: true,
                         condition: { type: 'CARD_CONTAINS_RANK', rank: 5 },
-                        effects: [{ type: 'SKIP_NEXT_PLAYER', skipCount: 1 }],
+                        effects: [{ type: 'SKIP_NEXT_PLAYER', rank: 5, defaultCount: 1 }],
                         priority: 70
                     },
                     {
@@ -875,7 +875,7 @@
                         timing: 'AFTER_CARD_PLAYED',
                         enabled: false,
                         condition: { type: 'CARD_CONTAINS_RANK', rank: 5 },
-                        effects: [{ type: 'SKIP_NEXT_PLAYER', skipCount: 1 }],
+                        effects: [{ type: 'SKIP_NEXT_PLAYER', rank: 5, defaultCount: 1 }],
                         priority: 70
                     },
                     {
@@ -1100,11 +1100,37 @@
             // スキップ人数の設定（SkipNextPlayerの場合）
             if (effectTypeUpper === 'SKIP_NEXT_PLAYER') {
                 const skipCount = rule.effects && rule.effects[0] && rule.effects[0].skipCount ? rule.effects[0].skipCount : 1;
+                const skipRank = rule.effects && rule.effects[0] && rule.effects[0].rank != null
+                    ? rule.effects[0].rank
+                    : (rule.condition && rule.condition.rank != null ? rule.condition.rank : '');
+                const skipCountKey = rule.effects && rule.effects[0] && rule.effects[0].countDataKey
+                    ? rule.effects[0].countDataKey
+                    : (rule.condition && rule.condition.rank ? `card_count_rank_${rule.condition.rank}` : '');
+                const skipDefaultCount = rule.effects && rule.effects[0] && rule.effects[0].defaultCount != null
+                    ? rule.effects[0].defaultCount
+                    : 1;
                 configHtml += `
                     <div class="config-item">
                         <label>スキップ人数</label>
                         <input type="number" min="1" max="4" value="${skipCount}" 
                                onchange="updateRuleConfig(${index}, 'effects.0.skipCount', this.value)">
+                    </div>
+                    <div class="config-item">
+                        <label>対象ランク（RuleContext使用）</label>
+                        <input type="number" min="3" max="15" value="${skipRank || ''}"
+                               onchange="updateRuleConfig(${index}, 'effects.0.rank', this.value)"
+                               placeholder="例: 5">
+                    </div>
+                    <div class="config-item">
+                        <label>スキップ人数のデータキー</label>
+                        <input type="text" value="${skipCountKey || ''}"
+                               onchange="updateRuleConfig(${index}, 'effects.0.countDataKey', this.value)"
+                               placeholder="例: card_count_rank_5（rank指定時は未入力で可）">
+                    </div>
+                    <div class="config-item">
+                        <label>データキー未設定時のデフォルト人数</label>
+                        <input type="number" min="1" max="4" value="${skipDefaultCount}" 
+                               onchange="updateRuleConfig(${index}, 'effects.0.defaultCount', this.value)">
                     </div>
                 `;
             }
@@ -1239,6 +1265,14 @@
             const effectType = normalizeType(primaryEffect.type);
             if (effectType === 'GIVEHAND') {
                 primaryEffect.countDataKey = dataKey;
+                if (primaryEffect.defaultCount == null || primaryEffect.defaultCount <= 0) {
+                    primaryEffect.defaultCount = 1;
+                }
+            } else if (effectType === 'SKIPNEXTPLAYER') {
+                primaryEffect.rank = rankValue;
+                if (primaryEffect.countDataKey) {
+                    primaryEffect.countDataKey = dataKey;
+                }
                 if (primaryEffect.defaultCount == null || primaryEffect.defaultCount <= 0) {
                     primaryEffect.defaultCount = 1;
                 }

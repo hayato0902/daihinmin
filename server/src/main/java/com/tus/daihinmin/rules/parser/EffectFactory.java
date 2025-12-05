@@ -70,6 +70,35 @@ public class EffectFactory {
      * SkipNextPlayerEffectを生成
      */
     private static SkipNextPlayerEffect createSkipNextPlayerEffect(Map<String, Object> data) {
+        Object countDataKeyObj = data.get("countDataKey");
+        if (countDataKeyObj != null) {
+            String countDataKey = countDataKeyObj.toString();
+            int defaultCount = 1;
+            if (data.containsKey("defaultCount")) {
+                defaultCount = parseInteger(data.get("defaultCount"));
+            }
+            if (defaultCount < 1) {
+                throw new IllegalArgumentException("defaultCount must be at least 1, got: " + defaultCount);
+            }
+            return new SkipNextPlayerEffect(countDataKey, defaultCount);
+        }
+
+        Object rankObj = data.get("rank");
+        if (rankObj != null) {
+            int rank = parseInteger(rankObj);
+            if (rank < 1) {
+                throw new IllegalArgumentException("rank must be positive, got: " + rank);
+            }
+            int defaultCount = 1;
+            if (data.containsKey("defaultCount")) {
+                defaultCount = parseInteger(data.get("defaultCount"));
+            }
+            if (defaultCount < 1) {
+                throw new IllegalArgumentException("defaultCount must be at least 1, got: " + defaultCount);
+            }
+            return SkipNextPlayerEffect.forRank(rank, defaultCount);
+        }
+
         // skipCountパラメータを取得（オプショナル、デフォルトは1）
         Object skipCountObj = data.get("skipCount");
         
