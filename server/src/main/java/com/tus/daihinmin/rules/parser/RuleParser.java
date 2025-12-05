@@ -303,10 +303,10 @@ public class RuleParser {
         Rule fiveSkipRule = new Rule.Builder()
                 .id("five_skip")
                 .name("5飛び")
-                .description("5が出されたら次のプレイヤーをスキップ")
+                .description("5が出されたら次のプレイヤーをスキップ（枚数分）")
                 .timing(RuleTiming.AFTER_CARD_PLAYED)
                 .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(5))
-                .addEffect(new com.tus.daihinmin.rules.effect.SkipNextPlayerEffect(1))
+                .addEffect(com.tus.daihinmin.rules.effect.SkipNextPlayerEffect.forRank(5))
                 .priority(70)
                 .enabled(true)
                 .build();
@@ -401,7 +401,7 @@ public class RuleParser {
                 .description("5が出されたら次のプレイヤーをスキップ")
                 .timing(RuleTiming.AFTER_CARD_PLAYED)
                 .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(5))
-                .addEffect(new com.tus.daihinmin.rules.effect.SkipNextPlayerEffect(1))
+                .addEffect(com.tus.daihinmin.rules.effect.SkipNextPlayerEffect.forRank(5))
                 .priority(70)
                 .enabled(false)
                 .build();
@@ -482,7 +482,7 @@ public class RuleParser {
                 .description("5が出されたら次のプレイヤーをスキップ")
                 .timing(RuleTiming.AFTER_CARD_PLAYED)
                 .condition(new com.tus.daihinmin.rules.condition.CardContainsRankCondition(5))
-                .addEffect(new com.tus.daihinmin.rules.effect.SkipNextPlayerEffect(1))
+                .addEffect(com.tus.daihinmin.rules.effect.SkipNextPlayerEffect.forRank(5))
                 .priority(70)
                 .enabled(true)
                 .build();
