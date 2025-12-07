@@ -1,1397 +1,364 @@
-# 大富豪アプリケーション
+# 大富豪 (Daihinmin) Online Suite
 
-ルール変更対応 AI 搭載・大富豪アプリ
-
-## 概要
-
-プレイヤーが自由にルール（条件 × 効果）を設定できる大富豪ゲームの Web アプリケーションです。
-Java バックエンド主導で開発し、フロントエンドは Chrome ブラウザ専用の最小限 UI となっています。
-
-## 技術スタック
-
-- **バックエンド**: Java 21 + Spring Boot 3.x
-- **ビルドツール**: Gradle (Kotlin DSL)
-- **通信**: WebSocket（独自平文プロトコル）
-- **フロントエンド**: Chrome 専用 HTML/JS
-
-## プロジェクト構成
-
-# 🎴 大富豪アプリケーション
-
-WebSocket 通信で動作するリアルタイム対戦型トランプゲーム
-
-<div align="center">
-
-[![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://www.oracle.com/java/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.0-green.svg)](https://spring.io/projects/spring-boot)
-[![License](https://img.shields.io/badge/License-Educational-blue.svg)](LICENSE)
-
-[🚀 クイックスタート](#-docker-を使う方法推奨) | [📖 ドキュメント](#-詳細なアーキテクチャ) | [🎮 使い方](#-ゲームの遊び方)
-
-</div>
+リアルタイム WebSocket 通信とカスタムルールエンジンを備えた大富豪アプリケーションです。サーバーは Spring Boot 3 + Java 21、クライアントは nginx で配信される静的 HTML/JS で構成され、Docker で一括デプロイできます。サーバー・クライアント間の通信はすべて **JSON 形式** で行われ、旧 PRD で記載されていた `KEY=VALUE` 形式は使用していません。
 
 ---
 
-## 📋 目次
+## 目次
 
-- [概要](#-概要)
-- [主な機能](#-主な機能)
-- [技術スタック](#️-技術スタック)
-- [プロジェクト構成](#-プロジェクト構成)
-- [セットアップ](#-セットアップ)
-- [ゲームの遊び方](#-ゲームの遊び方)
-- [アーキテクチャ](#-詳細なアーキテクチャ)
-- [通信プロトコル](#-websocket-通信プロトコル)
-- [開発ガイド](#-開発ガイド)
-
----
-
-## 🎯 概要
-
-このプロジェクトは、**Java 21 + Spring Boot 3.x**で構築された、リアルタイム対戦可能な大富豪（トランプゲーム）の Web アプリケーションです。
-
-### 🌟 プロジェクトの特徴
-
-- **WebSocket ベースのリアルタイム通信**: 遅延の少ないゲームプレイ体験
-- **柔軟なルールエンジン**: 将来的にカスタムルールを追加可能な設計
-- **自動プレイ機能**: AI 対戦相手との練習モード
-- **再接続対応**: 接続が切れても、ゲーム状態を復元可能
-- **Docker コンテナ化**: 環境構築が簡単
+1. [概要と特徴](#概要と特徴)
+2. [クイックスタート](#クイックスタート)
+3. [リポジトリ構成](#リポジトリ構成)
+4. [全体アーキテクチャ](#全体アーキテクチャ)
+5. [ゲーム体験の流れ](#ゲーム体験の流れ)
+6. [サーバー内部構造](#サーバー内部構造)
+7. [クライアントアプリ](#クライアントアプリ)
+8. [APIとプロトコル](#apiとプロトコル)
+9. [デプロイと運用](#デプロイと運用)
+10. [テストとログ](#テストとログ)
+11. [設計判断と理由](#設計判断と理由)
+12. [追加ドキュメント](#追加ドキュメント)
 
 ---
 
-## ✨ 主な機能
+## 概要と特徴
 
-### ゲーム機能
-
-- ✅ **4 人対戦**: 最大 4 人までのマルチプレイヤーゲーム
-- ✅ **特殊ルール**: 革命、8 切り、J バック（縛り）に対応
-- ✅ **自動プレイモード**: CPU プレイヤーとの対戦練習
-- ✅ **リアルタイム同期**: WebSocket による即座の状態更新
-
-### 技術機能
-
-- ✅ **セッション管理**: resumeToken による再接続サポート
-- ✅ **ヘルスチェック**: コンテナの自動監視と再起動
-- ✅ **ログ出力**: デバッグ用の詳細なログ記録
-- ✅ **エラーハンドリング**: 適切なエラーメッセージとリカバリ
+- **リアルタイム対戦**: Spring WebSocket (`/ws`) 上で状態同期。1 プレイヤー 1 セッションを `SessionManager` が追跡し、切断後も resumeToken で復帰できます。
+- **柔軟なルールシステム**: `rules` パッケージの Condition × Effect モデルで 8 切り・革命・J バック・5 飛び・7 渡しなどを JSON で組み立て可能。REST API からその場で登録できます。
+- **サーバーサイド AI**: `AutoPlayAgent` が `ScheduledExecutorService` で CPU プレイヤーを制御し、人間の遅延に影響しない形で MOVE/PASS/7渡しを代理実行します。
+- **Docker 化済み**: サーバー/クライアントとも個別 Dockerfile を用意。Compose でリバースプロキシ不要のブリッジネットワークを自動構築します。
+- **Chrome フレンドリー UI**: 単一 HTML (`client/index.html`) で接続、部屋作成、七渡し入力、ログ閲覧、ルールセット登録まで完結。`rule-creator.html` はビジュアルなルールエディタです。
 
 ---
 
-## 🛠️ 技術スタック
+## クイックスタート
 
-### バックエンド
+Docker Desktop が動作する環境であれば以下だけで起動できます。
 
-| 技術             | バージョン | 用途                           |
-| ---------------- | ---------- | ------------------------------ |
-| Java             | 21         | プログラミング言語             |
-| Spring Boot      | 3.2.0      | アプリケーションフレームワーク |
-| Spring WebSocket | 3.2.0      | WebSocket 通信                 |
-| Gradle           | 8.5+       | ビルドツール（Kotlin DSL）     |
-| SLF4J + Logback  | -          | ロギング                       |
+```bash
+# ルートディレクトリで実行
+docker compose up -d --build
+# or Makefile ショートカット
+make up
+```
 
-### フロントエンド
+- Web クライアント: http://localhost (ポート 80 または 3000)
+- Spring Boot サーバー: http://localhost:8080
 
-| 技術              | 用途                       |
-| ----------------- | -------------------------- |
-| HTML5             | UI 構造                    |
-| JavaScript (ES6+) | WebSocket クライアント実装 |
-| CSS3              | スタイリング               |
-| nginx             | 静的ファイル配信           |
+停止/再起動:
 
-### インフラ
+```bash
+make down
+make restart
+```
 
-| 技術           | 用途               |
-| -------------- | ------------------ |
-| Docker         | コンテナ化         |
-| Docker Compose | マルチコンテナ管理 |
-| Alpine Linux   | 軽量ベースイメージ |
+詳しいコンテナ操作は `DOCKER_GUIDE.md` を参照してください。
 
 ---
 
-## 📁 プロジェクト構成
+## リポジトリ構成
 
 ```
 daihinmin2/
-├── 📄 README.md                        # このファイル
-├── 📄 DOCKER_GUIDE.md                  # Docker詳細ガイド
-├── 📄 project-requirements-document.md # プロジェクト要件定義書（PRD）
-├── 🐳 docker-compose.yml               # Dockerコンテナ設定
-│
-├── 📂 server/                          # バックエンド（Java）
-│   ├── 🐳 Dockerfile                   # サーバー用Docker設定
-│   ├── 📄 build.gradle.kts             # Gradleビルド設定
-│   ├── 📄 settings.gradle.kts          # Gradleプロジェクト設定
-│   ├── 🔧 gradlew                      # Gradle Wrapper（Unix）
-│   ├── 🔧 gradlew.bat                  # Gradle Wrapper（Windows）
-│   │
-│   └── 📂 src/
-│       ├── 📂 main/
-│       │   ├── 📂 java/com/tus/daihinmin/
-│       │   │   ├── 📄 DaihinminApplication.java  # メインクラス
-│       │   │   │
-│       │   │   ├── 📂 ws/              # WebSocket通信層
-│       │   │   │   ├── GameWebSocketHandler.java   # WebSocketメッセージハンドラ
-│       │   │   │   ├── SessionManager.java         # セッション管理（再接続対応）
-│       │   │   │   └── WebSocketConfig.java        # WebSocket設定
-│       │   │   │
-│       │   │   ├── 📂 engine/          # ゲームエンジン
-│       │   │   │   ├── GameEngine.java             # ゲームロジック制御
-│       │   │   │   ├── RoomManager.java            # 部屋管理（作成・参加）
-│       │   │   │   ├── Card.java                   # トランプカードクラス
-│       │   │   │   ├── Move.java                   # 手（プレイ）クラス
-│       │   │   │   └── AutoPlayAgent.java          # AI自動プレイ
-│       │   │   │
-│       │   │   └── 📂 rules/           # ルールエンジン
-│       │   │       └── RuleEngine.java             # ルール評価（将来拡張用）
-│       │   │
-│       │   └── 📂 resources/
-│       │       └── application.yml     # Spring Boot設定
-│       │
-│       └── 📂 test/                    # テストコード
-│           └── 📂 java/...
-│
-├── 📂 client/                          # フロントエンド（HTML/JS）
-│   ├── 🐳 Dockerfile                   # クライアント用Docker設定
-│   ├── 📄 nginx.conf                   # nginx設定
-│   └── 📄 index.html                   # WebSocketクライアントUI
-│
-└── 📂 specs/                           # 仕様書
-    └── project-requirements-document.md
-```
-
-### 📦 主要コンポーネントの役割
-
-#### **WebSocket 通信層** (`ws/`)
-
-- `GameWebSocketHandler`: クライアントからのメッセージを受信し、適切な処理に振り分け
-- `SessionManager`: プレイヤーセッションの管理と再接続処理
-- `WebSocketConfig`: WebSocket エンドポイント（`/ws`）の設定
-
-#### **ゲームエンジン** (`engine/`)
-
-- `GameEngine`: ゲームの初期化、手の合法性チェック、状態更新
-- `RoomManager`: ゲームルームの作成、プレイヤーの参加管理
-- `Card`: トランプカードの表現（スート・ランク）
-- `Move`: プレイヤーの手（シングル、ペア、階段など）
-- `AutoPlayAgent`: AI 自動プレイの実装
-
-#### **ルールエンジン** (`rules/`)
-
-- `RuleEngine`: カスタムルールの評価システム（将来拡張用）
-
----
-
-## 🚀 セットアップ
-
-### 🐳 Docker を使う方法（推奨）
-
-Docker を使えば、Java・Gradle のインストール不要で簡単に起動できます。
-
-#### 📋 前提条件
-
-- [Docker Desktop](https://www.docker.com/products/docker-desktop) がインストール済み
-- Docker Compose が使用可能（Docker Desktop に含まれます）
-
-#### ⚡ 起動手順
-
-```bash
-# 1. プロジェクトのルートディレクトリに移動
-cd /path/to/daihinmin2
-
-# 2. コンテナをビルド＆起動（初回は数分かかります）
-docker-compose up -d --build
-
-# 3. ログで起動状況を確認
-docker-compose logs -f
-```
-
-#### 🌐 アクセス方法
-
-起動が完了したら、以下の URL にアクセスできます：
-
-| サービス               | URL                                   | 説明                         |
-| ---------------------- | ------------------------------------- | ---------------------------- |
-| **ゲームクライアント** | http://localhost:3000                 | Web ブラウザでゲームをプレイ |
-| **WebSocket サーバー** | ws://localhost:8080/ws                | バックエンド API             |
-| **ヘルスチェック**     | http://localhost:8080/actuator/health | サーバー状態確認             |
-
-#### 🛑 停止・削除
-
-```bash
-# コンテナを停止
-docker-compose down
-
-# コンテナ＋ボリューム＋イメージをすべて削除
-docker-compose down -v --rmi all
-```
-
-#### 🔄 コード変更後の再ビルド
-
-```bash
-# 変更を反映して再起動
-docker-compose up -d --build
-```
-
-#### 📊 ログ確認
-
-```bash
-# 全サービスのログをリアルタイム表示
-docker-compose logs -f
-
-# サーバーのログのみ
-docker-compose logs -f server
-
-# クライアントのログのみ
-docker-compose logs -f client
-
-# 最新100行のみ表示
-docker-compose logs --tail=100 server
+├── README.md
+├── DOCKER_GUIDE.md                 # 追加の Docker 操作手順
+├── project-requirements-document.md
+├── compose.yml                     # client/server 2 コンテナ
+├── Makefile                        # docker compose ラッパー
+├── client/
+│   ├── Dockerfile                  # nginx:alpine ベース
+│   ├── index.html                  # メイン UI
+│   ├── rule-creator.html           # ルール作成 UI
+│   └── nginx.conf
+├── server/
+│   ├── Dockerfile (Gradle マルチステージ)
+│   ├── build.gradle.kts, settings.gradle.kts
+│   ├── docs/                       # 実装ノート (7 渡し等)
+│   └── src/main/java/com/tus/daihinmin/
+│       ├── controller/RuleController.java
+│       ├── dto/ (GameStateMessage 等)
+│       ├── engine/ (GameEngine, AutoPlayAgent, RoomManager)
+│       ├── rules/ (RuleEngine, parser, conditions/effects)
+│       ├── service/RuleService.java
+│       └── ws/ (WebSocketConfig, GameWebSocketHandler 他)
+├── specs/                          # 仕様補足 (空でもディレクトリ確保)
+└── test-reports/                   # Gradle テスト結果出力先
 ```
 
 ---
 
-### 💻 ローカル開発環境で起動する方法
+## 全体アーキテクチャ
 
-Docker を使わず、直接ローカル環境で実行する方法です。
+| レイヤ | 役割 | 主な実装 |
+| --- | --- | --- |
+| クライアント (nginx + HTML/JS) | WebSocket/REST クライアント。UI レンダリング・ルール投稿・ログ表示を担当 | `client/index.html`, `client/rule-creator.html` |
+| リアルタイム通信層 | WebSocket `/ws` エンドポイント。平文 JSON メッセージを受信し `GameWebSocketHandler` が処理 | `ws/GameWebSocketHandler`, `ws/WebSocketConfig` |
+| ルーム・プレイヤー管理 | セッション復元、プレイヤー⇔セッション紐付け、ルーム作成/参加/開始権限 | `ws/SessionManager`, `ws/support/PlayerConnectionRegistry`, `engine/RoomManager` |
+| ゲームロジック | デッキ生成、手番処理、Move 検証、特殊ルール (8 切り・革命・J バック・5 飛び・9 リバース・7 渡し) | `engine/GameEngine`, `engine/Card`, `engine/Move`, `engine/AutoPlayAgent` |
+| ルールエンジン | Condition/Effect を JSON から復元。RuleTiming (ON_CARD_PLAYED/AFTER_CARD_PLAYED etc.) ごとに評価 | `rules/RuleEngine`, `rules/parser/RuleParser` |
+| ルール API | ルールセット登録/取得/削除/キャッシュ削除 | `controller/RuleController`, `service/RuleService` |
+| データ転送 | DTO 化と JSON 直列化 | `dto/MessageDto`, `dto/GameStateMessage`, `ws/support/GameMessagingService` |
 
-#### 📋 前提条件
-
-- **Java 21** がインストール済み
-  ```bash
-  # バージョン確認
-  java -version
-  # java version "21.x.x" が表示されればOK
-  ```
-- **Gradle 8.x 以上** （Gradle Wrapper を使うので不要な場合もあり）
-
-#### ⚡ サーバー起動
-
-```bash
-# 1. serverディレクトリに移動
-cd server
-
-# 2. Gradleでビルド＆起動
-./gradlew bootRun
-
-# Windowsの場合
-gradlew.bat bootRun
-```
-
-サーバーが起動すると、以下のようなログが表示されます：
-
-```
-Started DaihinminApplication in X.XXX seconds
-```
-
-#### 🌐 クライアント接続
-
-1. **ブラウザでクライアントを開く**
-
-   - `client/index.html` を Chrome ブラウザで開く
-   - または、`file:///path/to/daihinmin2/client/index.html` を直接アクセス
-
-2. **WebSocket に接続**
-
-   - プレイヤー名を入力
-   - 「接続」ボタンをクリック
-   - 接続状態が「接続中」になれば OK
-
-3. **ゲーム開始**
-   - 「部屋に入る」ボタンで部屋を作成/参加
-   - 4 人揃ったら「ゲーム開始」ボタンでスタート
-
-#### 🧪 テスト実行
-
-```bash
-cd server
-./gradlew test
-
-# テストレポートの生成
-./gradlew test --info
-# 結果: build/reports/tests/test/index.html
-```
+データは RDB に永続化せず、1 ゲームあたり `GameStateStore` (ConcurrentMap) に保持されます。軽量・低遅延が目的のため、サーバー再起動でセッションは消えます。
 
 ---
 
-## 🎮 ゲームの遊び方
+## ゲーム体験の流れ
 
-### 基本的な流れ
-
-```
-1. 接続 → 2. 部屋作成/参加 → 3. ゲーム開始 → 4. プレイ → 5. 結果
-```
-
-### 📝 詳細手順
-
-#### 1️⃣ **接続**
-
-- プレイヤー名を入力して「接続」ボタンをクリック
-- 接続成功すると、プレイヤー ID と resumeToken が発行されます
-
-#### 2️⃣ **部屋の作成・参加**
-
-**新しい部屋を作成する場合：**
-
-- 部屋 ID 欄を空欄にして「部屋に入る」ボタンをクリック
-- 自動的に新しい部屋が作成され、部屋 ID が表示されます
-
-**既存の部屋に参加する場合：**
-
-- 部屋 ID 欄に参加したい部屋 ID を入力
-- 「部屋に入る」ボタンをクリック
-
-#### 3️⃣ **ゲーム開始**
-
-- 4 人全員が部屋に入ったら、各プレイヤーが「ゲーム開始」ボタンをクリック
-- 全員が開始ボタンを押すと、ゲームが始まります
-- 手札が配られ、ダイヤの 3 を持っているプレイヤーから開始
-
-#### 4️⃣ **カードをプレイ**
-
-**カードの出し方：**
-
-- 入力欄にカードを指定（例: `8S` = スペードの 8）
-- 「出す」ボタンをクリック
-
-**出せる手の種類：**
-| 手の種類 | 入力例 | 説明 |
-|---------|-------|------|
-| シングル | `8S` | カード 1 枚 |
-| ペア | `8S,8D` | 同じランク 2 枚 |
-| トリプル | `8S,8D,8H` | 同じランク 3 枚 |
-| クアドラプル | `8S,8D,8H,8C` | 同じランク 4 枚（革命発動） |
-| 階段 | `3H,4S,5D` | 連続する 3 枚以上 |
-
-**カードの表記：**
-
-- **ランク**: `3`, `4`, `5`, `6`, `7`, `8`, `9`, `T`(10), `J`, `Q`, `K`, `A`, `2`
-- **スート**: `S`(スペード ♠), `H`(ハート ♥), `D`(ダイヤ ♦), `C`(クラブ ♣)
-- **例**: `AS` = エースのスペード、`2H` = 2 のハート
-
-#### 5️⃣ **パスする**
-
-- カードを出せない、または出したくない場合は「パス」ボタンをクリック
-- 全員がパスすると場が流れ、最後にカードを出したプレイヤーから再開
-
-#### 6️⃣ **特殊ルール**
-
-| ルール       | 発動条件                   | 効果                                     |
-| ------------ | -------------------------- | ---------------------------------------- |
-| **革命**     | 4 枚出し or 5 枚以上の階段 | カードの強弱が逆転（2 が最弱、3 が最強） |
-| **8 切り**   | 8 を含む手を出す           | 場が流れる                               |
-| **J バック** | J を含む手を出す           | 革命効果を一時的に反転                   |
-
-#### 7️⃣ **ゲーム終了**
-
-- 手札が無くなった順に順位が確定
-- 1 位から順に「〇位でゴール」と表示されます
-- 最終順位が表示されたらゲーム終了
-
-### 🤖 自動プレイ機能
-
-- 「自動プレイ開始」ボタンをクリックすると、AI が自動でプレイします
-- 練習やテストに便利です
-- 「自動プレイ停止」ボタンで手動操作に戻ります
+1. **HELLO**: クライアントが WebSocket を開き、`{"type":"HELLO","name":"Alice","resumeToken":null}` を送信。`SessionManager` がプレイヤー ID と resumeToken を払い出し `WELCOME` JSON を返します。
+2. **ルーム作成/参加**:  
+   - `CREATE_ROOM` で部屋 ID・座席数・ルールセット ID (または JSON) を送信。作成者はホスト指定で自動参加。  
+   - 既存部屋は `JOIN`、存在チェックを兼ねる場合は `JOIN_OR_CREATE`。
+3. **ルールセット準備**: UI から `POST /api/rules` に JSON を投げるか、`rule-creator.html` で GUI 操作→HTTP POST します。`RuleService` が `RuleParser` を使い DTO → `RuleSet` に変換・キャッシュ。
+4. **ゲーム開始**: ホストが `START` を送ると、`GameEngine.initializeGame` がジョーカー枚数を含めてデッキを構築。ダイヤ 3 所持者が先手となり、`GAME_STARTED` メッセージで各プレイヤーの手札・座席・ルール情報を送信。
+5. **プレイ進行**:  
+   - `PLAY` で `SINGLE:3D` など専用フォーマットを送信 (`Move.fromString` が解析)。合法なら `GameEngine.applyMove` が状態更新し、`GameStateMessage` を全プレイヤーに配布。  
+   - `PASS`、`AUTO_PLAY_TOGGLE`、`SEVEN_PASS_SELECT` も同様に JSON で処理。7 渡し中は遊技をブロックし `GameContext.isAwaitingSevenPassSelection()` を見て UI がカード選択を促します。
+6. **自動プレイ**: プレイヤーが auto-play を ON にすると `AutoPlayAgent` が 1 秒後に `findBestMove` を呼び、必要なら `handleAutoPlay/handleAutoPass/handleAutoSevenPass` が自動送信。
+7. **終了とランキング**: `GameContext` が順位を確定すると `GameStateMessage.finalRankings` で結果を送信。全員上がったら `gameFinished=true`。ホストが新しいゲームを始めるか、`make restart` 等でクリーンアップします。
 
 ---
 
-## 🏗️ 詳細なアーキテクチャ
+## サーバー内部構造
 
-### システム構成図
+### 1. セッション・接続管理
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    クライアント（Webブラウザ）                  │
-│  ┌────────────────────────────────────────────────────────┐ │
-│  │  index.html (JavaScript WebSocketクライアント)          │ │
-│  │  - UI表示 / ユーザー入力処理                            │ │
-│  │  - WebSocket接続管理                                    │ │
-│  │  - ゲーム状態の表示                                      │ │
-│  └────────────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────┘
-                              ↕ WebSocket (ws://localhost:8080/ws)
-┌─────────────────────────────────────────────────────────────┐
-│              サーバー（Spring Boot WebSocketサーバー）         │
-│                                                              │
-│  ┌────────────────────────────────────────────────────────┐ │
-│  │  WebSocket通信層 (ws/)                                  │ │
-│  │  ┌──────────────────────────────────────────────────┐  │ │
-│  │  │ GameWebSocketHandler                             │  │ │
-│  │  │ - メッセージ受信・送信                            │  │ │
-│  │  │ - プロトコルパース (KEY=VALUE形式)                 │  │ │
-│  │  │ - ルーティング（type別に処理分岐）                 │  │ │
-│  │  └──────────────────────────────────────────────────┘  │ │
-│  │  ┌──────────────────────────────────────────────────┐  │ │
-│  │  │ SessionManager                                   │  │ │
-│  │  │ - resumeTokenによるセッション管理                  │  │ │
-│  │  │ - プレイヤー認証・再接続                           │  │ │
-│  │  └──────────────────────────────────────────────────┘  │ │
-│  └────────────────────────────────────────────────────────┘ │
-│                              ↕                              │
-│  ┌────────────────────────────────────────────────────────┐ │
-│  │  ゲームエンジン (engine/)                               │ │
-│  │  ┌──────────────────────────────────────────────────┐  │ │
-│  │  │ RoomManager                                      │  │ │
-│  │  │ - 部屋の作成・管理                                │  │ │
-│  │  │ - プレイヤーの参加・退出                           │  │ │
-│  │  └──────────────────────────────────────────────────┘  │ │
-│  │  ┌──────────────────────────────────────────────────┐  │ │
-│  │  │ GameEngine                                       │  │ │
-│  │  │ - ゲーム初期化（カード配布）                       │  │ │
-│  │  │ - 手の合法性チェック                              │  │ │
-│  │  │ - 状態管理（革命・Jバック・8切り）                 │  │ │
-│  │  │ - 勝敗判定                                        │  │ │
-│  │  └──────────────────────────────────────────────────┘  │ │
-│  │  ┌──────────────────────────────────────────────────┐  │ │
-│  │  │ Card / Move                                      │  │ │
-│  │  │ - カード・手の表現                                │  │ │
-│  │  │ - 強弱判定ロジック                                │  │ │
-│  │  └──────────────────────────────────────────────────┘  │ │
-│  │  ┌──────────────────────────────────────────────────┐  │ │
-│  │  │ AutoPlayAgent                                    │  │ │
-│  │  │ - AI自動プレイ                                    │  │ │
-│  │  │ - 合法手の選択                                    │  │ │
-│  │  └──────────────────────────────────────────────────┘  │ │
-│  └────────────────────────────────────────────────────────┘ │
-│                              ↕                              │
-│  ┌────────────────────────────────────────────────────────┐ │
-│  │  ルールエンジン (rules/)                                │ │
-│  │  ┌──────────────────────────────────────────────────┐  │ │
-│  │  │ RuleEngine                                       │  │ │
-│  │  │ - カスタムルールDSL評価（将来拡張用）              │  │ │
-│  │  │ - 条件チェック・効果適用                           │  │ │
-│  │  └──────────────────────────────────────────────────┘  │ │
-│  └────────────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────┘
-```
+- `SessionManager`: resumeToken ↔ プレイヤー情報を保持。`HELLO` 時に新規作成、`resumeToken` で復帰。ハートビート (`HEARTBEAT` → `PONG`) を受信するとタイムスタンプ更新。
+- `PlayerConnectionRegistry`: WebSocket セッション ID とプレイヤー ID を双方向にマッピングし、全クライアントへのブロードキャストで利用。
+- `GameStateStore`: ルーム ID → `GameEngine.GameContext` を保持する ConcurrentMap。`startGame` で作成した状態をゲーム終了まで保持し、必要に応じて `remove(roomId)` でクリーンアップします。
+- `GameMessagingService`: Jackson で DTO をシリアライズし、特定プレイヤー or ルーム全体に送信。`GameStateBuilder` を使ってプレイヤーごとに手札・イベントを加工します。
 
-### データフロー
+### 2. ルームとライフサイクル
 
-#### 1. **接続フロー**
+`RoomManager` は In-Memory で部屋を管理。ホストが `PlayerType.HOST` として格納され、スタート権限・ルール変更権限を持ちます。`RoomManager.GameRoom` は `rule` (旧ブールフラグ) と `ruleSet` (JSON ベース) の両方を保持し、後方互換性を確保しています。
 
-```
-Client                  Server
-  │                       │
-  ├─ HELLO ─────────────→│ SessionManager.createSession()
-  │                       │ resumeToken生成
-  │←────────── WELCOME ──┤ playerId + resumeToken返却
-  │                       │
-```
+### 3. GameEngine と特殊ルール
 
-#### 2. **ゲーム開始フロー**
+`GameEngine` の主な役割:
 
-```
-Client 1-4              Server
-  │                       │
-  ├─ CREATE_ROOM ───────→│ RoomManager.createRoom()
-  │←────── ROOM_CREATED ─┤
-  │                       │
-  ├─ JOIN ──────────────→│ RoomManager.joinRoom()
-  │←────────── JOINED ───┤ 全員に通知
-  │                       │
-  ├─ START ─────────────→│ 全員の開始リクエスト待ち
-  │                       │
-  │←───── GAME_STARTED ──┤ GameEngine.initializeGame()
-  │    (手札配布)         │ カードをシャッフル・配布
-  │                       │
-```
+- **初期化**: 指定ジョーカー枚数 (RuleSet.jokerCount) を含む標準 52 枚 + ジョーカーのデッキを作成。標準 52 枚をプレイヤーに順番に配り、余りがあれば先頭から 1 枚ずつ追加し、最後にジョーカーをランダムに配布。手札は rank 降順ソート。
+- **Move 解析**: `Move.fromString` が `SINGLE/PAIR/TRIPLE/QUADRUPLE/SEQUENCE` を判定し、ジョーカーをワイルドカードとして扱います。スペード 3 返し (ジョーカーへのカウンター) もここで検証。
+- **合法手チェック**: 自身の手札保持確認→場との比較 (`isStrongerThan` が革命/J バック状態を考慮)→条件に通れば採用。
+- **状態管理**: `GameContext` が `revolutionActive`, `jBackActive`, `reverseActive`, `sequenceActive`, `pendingSevenPass`, `playedCardHistory` 等を持ち、`GameStateMessage` に渡されます。
+- **7 渡し統合**: `RuleContext` の動的データ (`give_hand_*`) を読み取り、`PendingSevenPass` を生成。選択完了まで次のアクションをブロックし、AutoPlay なら `resolvePendingSevenPassAutomatically` でカードを自動選択します。
+- **ターン制御**: `advanceTurn` は reverse 状態を見て時計/反時計回りを切替。skipCount があれば該当プレイヤーを自動パスにします。
 
-#### 3. **プレイフロー**
+### 4. ルールエンジンと RuleService
 
-```
-Client                  Server
-  │                       │
-  ├─ PLAY move=8S ─────→│ GameEngine.isLegalMove()
-  │                       │ ├─ 手番チェック
-  │                       │ ├─ カード所持チェック
-  │                       │ ├─ 強弱比較
-  │                       │ └─ 特殊ルール評価
-  │                       │
-  │←────── MOVE_PLAYED ──┤ 全員にブロードキャスト
-  │    (全員に通知)       │ ├─ 手札更新
-  │                       │ ├─ 特殊効果発動
-  │←── SPECIAL_EFFECT ───┤ └─ 次プレイヤー設定
-  │                       │
-```
+- `RuleService` は `RuleParser` を注入し、`ConcurrentHashMap` にルールセットをキャッシュ。サーバー起動時に `default`, `beginner_mode`, `advanced_rules` をロードし、`/api/rules/cache/clear` で再構築できます。
+- `RuleParser` は `RuleSetDto` を `RuleSet` へ変換。`ConditionFactory` と `EffectFactory` が JSON をクラスインスタンスへ復元します。
+- `RuleEngine` は `RuleTiming` 別にルールをフィルタし適用。Condition が true の場合に Effect を順に実行し、フラグ (`shouldClearField`, `shouldSkipNextPlayer` etc.) を `RuleContext` に書き込みます。
+- Condition/Effect 例:  
+  - `CardContainsRankCondition(8)` + `ClearFieldEffect` → 8 切り  
+  - `CardCountCondition >= 4` + `RevolutionEffect` → 革命  
+  - `CardContainsRankCondition(7)` + `GiveHandEffect.forRank(7)` → 7 渡し  
+  - `SkipNextPlayerEffect` は rank ごとにスキップ人数を求め、`RuleContext.setSkipCount` に書き込みます。
 
-### クラス図（主要部分）
+### 5. DTO とイベント
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     WebSocket層                              │
-├─────────────────────────────────────────────────────────────┤
-│ GameWebSocketHandler                                         │
-│ ├─ handleTextMessage(session, message)                      │
-│ ├─ handleHello()                                            │
-│ ├─ handleCreateRoom()                                       │
-│ ├─ handleJoin()                                             │
-│ ├─ handleStart()                                            │
-│ ├─ handlePlay()                                             │
-│ └─ handlePass()                                             │
-└─────────────────────────────────────────────────────────────┘
-                              │ uses
-                              ↓
-┌─────────────────────────────────────────────────────────────┐
-│                     エンジン層                                │
-├─────────────────────────────────────────────────────────────┤
-│ RoomManager                                                  │
-│ ├─ createRoom(seats, ruleset): GameRoom                     │
-│ ├─ joinRoom(roomId, playerId): boolean                      │
-│ └─ GameRoom                                                  │
-│     ├─ roomId: String                                       │
-│     ├─ players: Map<Integer, Player>                        │
-│     └─ state: GameState (WAITING/PLAYING/FINISHED)          │
-├─────────────────────────────────────────────────────────────┤
-│ GameEngine                                                   │
-│ ├─ initializeGame(roomId, playerIds): GameContext          │
-│ ├─ isLegalMove(moveStr, context): boolean                  │
-│ ├─ applyMove(playerId, moveStr, context): GameResult       │
-│ └─ GameContext                                              │
-│     ├─ playerHands: Map<String, List<Card>>                │
-│     ├─ currentPlayerId: String                              │
-│     ├─ lastMove: Move                                       │
-│     ├─ revolutionActive: boolean                            │
-│     ├─ jBackActive: boolean                                 │
-│     └─ playerRankings: Map<String, Integer>                 │
-├─────────────────────────────────────────────────────────────┤
-│ Card                                                         │
-│ ├─ suit: Suit (SPADES/HEARTS/DIAMONDS/CLUBS)               │
-│ ├─ rank: Rank (THREE...TWO)                                │
-│ └─ fromString(cardStr): Card                                │
-├─────────────────────────────────────────────────────────────┤
-│ Move                                                         │
-│ ├─ type: Type (SINGLE/PAIR/TRIPLE/QUADRUPLE/SEQUENCE)      │
-│ ├─ cards: List<Card>                                        │
-│ ├─ isValid(): boolean                                       │
-│ └─ isStrongerThan(other, revolution, jBack): boolean        │
-└─────────────────────────────────────────────────────────────┘
-```
+- `MessageDto` ファミリー: `WELCOME`, `ROOM_CREATED`, `JOINED`, `GAME_STARTED`, `ERROR`, `AUTO_PLAY_ENABLED/DISABLED`, `RULESET_UPDATED`, `PLAYER_LEFT` 等の通知を定義。
+- `GameStateMessage`: 1 プレイヤー視点の状態 (`myHand`, `field`, `fieldHistory`, `players`, `gameStatus`, `events`, `sevenPass`, `finalRankings`). `GameStateBuilder` が `GameContext` → DTO へ変換し、CPU プレイヤー情報なども含めます。
 
 ---
 
-## 📡 WebSocket 通信プロトコル
+## クライアントアプリ
 
-このアプリケーションは、独自の平文プロトコルを使用して WebSocket 通信を行います。
+### index.html (メイン UI)
 
-### メッセージフォーマット
+- 純粋な HTML/CSS/ES6 で構成。Webpack 等は使わないため、nginx からそのまま配信します。
+- 機能ハイライト:
+  - 接続フォーム (名前、ルーム ID、座席数、ルールセット選択)
+  - ルールセット初期化ボタン (`setupDefaultRules`) が `POST http://<host>:8080/api/rules` で default/beginner/advanced を再登録。
+  - 手札 UI はカード型コンポーネントで実装。選択すると `PLAY` で `SINGLE:3H,3S` 形式へ変換。
+  - 場の履歴 (`fieldHistory`) や順位表、イベントログ (革命/8 切り/スキップ 等) をリアルタイム表示。
+  - 7 渡し UI (`renderSevenPassPrompt`) が `SEVEN_PASS_SELECT` を送信。
+  - AutoPlay ボタンが `AUTO_PLAY_TOGGLE` を送信し、状態に応じて色を切り替え。
 
-**基本形式**: `KEY=VALUE` をスペース区切り。`type` は必須。
+### rule-creator.html (ルールエディタ)
 
-```
-type=メッセージタイプ param1=値1 param2=値2 ...
-```
+- プリセットテンプレート (デフォルト/初心者/上級) を選んで Enabled/Disabled を GUI 操作。各ルールの condition/effect/priority を編集できます。
+- 「サーバーに登録」ボタンで `/api/rules` に POST。レスポンスを画面上に表示。
 
-### 📥 クライアント → サーバー（送信メッセージ）
+### nginx 設定
 
-#### 1. **HELLO** - 初回接続・認証
-
-```
-type=HELLO name=プレイヤー名 [resumeToken=トークン]
-```
-
-- `name`: プレイヤー名（必須）
-- `resumeToken`: 再接続用トークン（任意、初回は不要）
-
-**応答**: `WELCOME`
+- `client/Dockerfile` は `nginx:alpine` ベースで HTML と `nginx.conf` をコピーするだけの軽量構成。
+- `nginx.conf` は SPA 風挙動 (`try_files $uri $uri/ /index.html`) を採用。静的アセットには長期キャッシュヘッダを設定しています。
 
 ---
 
-#### 2. **CREATE_ROOM** - 部屋作成
+## APIとプロトコル
 
-```
-type=CREATE_ROOM seats=4 ruleset=MVP
-```
+全ての通信は JSON を前提にしており、REST API も WebSocket も `Content-Type: application/json` でメッセージをやり取りします。旧 PRD に記載されていた `KEY=VALUE` フォーマットは現在のコードでは一切使用していません。
 
-- `seats`: 最大座席数（デフォルト: 4）
-- `ruleset`: ルールセット名（デフォルト: MVP）
+### REST API (JSON)
 
-**応答**: `ROOM_CREATED`
+Spring MVC で公開している REST API はルールセット管理のためのものです。`RuleController` が `RuleSetDto` を `@RequestBody` として受け取り、`RuleService`/`RuleParser` が Java オブジェクトへと変換します。
 
----
+| メソッド/パス | 例 | 説明 |
+| --- | --- | --- |
+| `GET /api/rules/default` | `curl http://localhost:8080/api/rules/default` | 組み込みデフォルトルールの概要を返す |
+| `POST /api/rules` | `curl -X POST -H "Content-Type: application/json" -d @custom.json http://localhost:8080/api/rules` | JSON で投稿されたルールセットを `RuleSet` として登録 |
+| `GET /api/rules/{id}` | `.../api/rules/advanced_rules` | ルールセットのメタ情報 (名前/説明/ルール数/有効ルール数) |
+| `HEAD /api/rules/{id}` |  | 存在確認 (HTTP 200/404) |
+| `DELETE /api/rules/{id}` |  | カスタムルール削除 (default/beginner/advanced は保護) |
+| `GET /api/rules` |  | 登録済み ID 一覧 |
+| `POST /api/rules/cache/clear` |  | キャッシュを初期化し、組み込み 3 種を再登録 |
 
-#### 3. **JOIN** - 部屋参加
-
-```
-type=JOIN roomId=部屋ID name=プレイヤー名
-```
-
-- `roomId`: 参加する部屋の ID（必須）
-- `name`: プレイヤー名（必須）
-
-**応答**: `JOINED`
-
----
-
-#### 4. **JOIN_OR_CREATE** - 部屋参加または作成
-
-```
-type=JOIN_OR_CREATE roomId=部屋ID name=プレイヤー名 seats=4 ruleset=MVP
-```
-
-- 部屋が存在すれば参加、存在しなければ作成
-- `roomId`: 部屋 ID（必須）
-- `name`: プレイヤー名（必須）
-- `seats`: 最大座席数（作成時のみ）
-- `ruleset`: ルールセット（作成時のみ）
-
-**応答**: `ROOM_CREATED` + `JOINED` または `JOINED`
-
----
-
-#### 5. **START** - ゲーム開始リクエスト
-
-```
-type=START roomId=部屋ID
-```
-
-- 全プレイヤーが送信するまで待機
-- 全員がリクエストしたらゲーム開始
-
-**応答**: `START_ACKNOWLEDGED` → `GAME_STARTED`（全員揃ったら）
-
----
-
-#### 6. **PLAY** - カードをプレイ
-
-```
-type=PLAY roomId=部屋ID move=SINGLE:8S
-```
-
-- `move`: 手の指定（形式: `タイプ:カード1,カード2,...`）
-  - `SINGLE:8S` - シングル
-  - `PAIR:8S,8D` - ペア
-  - `TRIPLE:8S,8D,8H` - トリプル
-  - `QUADRUPLE:8S,8D,8H,8C` - クアドラプル（革命）
-  - `SEQUENCE:3H,4S,5D` - 階段
-
-**応答**: `MOVE_PLAYED`（成功時） または `ERROR`（失敗時）
-
----
-
-#### 7. **PASS** - パス
-
-```
-type=PASS roomId=部屋ID
-```
-
-**応答**: `MOVE_PLAYED`（move=PASS）
-
----
-
-#### 8. **AUTO_PLAY** - 自動プレイ切り替え
-
-```
-type=AUTO_PLAY enable=true
-```
-
-- `enable`: `true`（有効） / `false`（無効）
-
-**応答**: `AUTO_PLAY_ENABLED` または `AUTO_PLAY_DISABLED`
-
----
-
-#### 9. **HEARTBEAT** - 心拍送信
-
-```
-type=HEARTBEAT
-```
-
-- 15 秒ごとに送信して接続維持
-
-**応答**: `PONG`
-
----
-
-### 📤 サーバー → クライアント（受信メッセージ）
-
-#### 1. **WELCOME** - 接続成功
-
-```
-type=WELCOME playerId=p1234567890 resumeToken=token_1234567890_0.123
-```
-
-- `playerId`: サーバーが割り当てたプレイヤー ID
-- `resumeToken`: 再接続用トークン（保存推奨）
-
----
-
-#### 2. **ROOM_CREATED** - 部屋作成完了
-
-```
-type=ROOM_CREATED roomId=R1234567890
-```
-
-- `roomId`: 作成された部屋の ID
-
----
-
-#### 3. **JOINED** - 部屋参加完了
-
-```
-type=JOINED roomId=R1234567890 playerId=p1234567890 seat=1 playerName=Alice
-```
-
-- `roomId`: 部屋 ID
-- `playerId`: プレイヤー ID
-- `seat`: 座席番号（1〜4）
-- `playerName`: プレイヤー名
-
----
-
-#### 4. **PLAYER_JOINED** - 他プレイヤーの参加通知
-
-```
-type=PLAYER_JOINED playerId=p9876543210 seat=2 playerName=Bob
-```
-
----
-
-#### 5. **START_REQUESTED** - 開始リクエスト通知
-
-```
-type=START_REQUESTED playerId=p1234567890 count=2 total=4
-```
-
-- `count`: 現在のリクエスト数
-- `total`: 必要なリクエスト数
-
----
-
-#### 6. **GAME_STARTED** - ゲーム開始
-
-```
-type=GAME_STARTED roomId=R1234567890 hand=3D,5H,7S,8C,... currentPlayer=p1234567890 currentPlayerName=Alice
-```
-
-- `hand`: 自分の手札（カンマ区切り）
-- `currentPlayer`: 現在の手番プレイヤー ID
-- `currentPlayerName`: 現在の手番プレイヤー名
-
----
-
-#### 7. **MOVE_PLAYED** - 手のプレイ通知
-
-```
-type=MOVE_PLAYED by=p1234567890 byName=Alice move=SINGLE:8S currentPlayer=p9876543210 currentPlayerName=Bob gameStatus=revolution=false jback=false sequence=false
-```
-
-- `by`: プレイしたプレイヤー ID
-- `byName`: プレイヤー名
-- `move`: プレイされた手（`PASS`の場合はパス）
-- `currentPlayer`: 次の手番プレイヤー ID
-- `currentPlayerName`: 次の手番プレイヤー名
-- `gameStatus`: ゲーム状態（革命・J バック・階段の有効状態）
-
----
-
-#### 8. **SPECIAL_EFFECT** - 特殊効果発動
-
-```
-type=SPECIAL_EFFECT effect=REVOLUTION active=true
-```
-
-- `effect`: 効果タイプ
-  - `REVOLUTION` - 革命
-  - `EIGHT_CUT` - 8 切り
-  - `JBACK` - J バック
-- `active`: 有効状態（`true` / `false`）
-
----
-
-#### 9. **FIELD_CLEARED** - 場が流れた
-
-```
-type=FIELD_CLEARED
-```
-
-- 全員がパスして場がクリアされた
-
----
-
-#### 10. **CARDS_REMAINING** - 残り手札数通知
-
-```
-type=CARDS_REMAINING playerId=p1234567890 count=5
-```
-
----
-
-#### 11. **PLAYER_FINISHED** - プレイヤー上がり
-
-```
-type=PLAYER_FINISHED playerId=p1234567890 playerName=Alice rank=1
-```
-
-- `rank`: 順位（1 位、2 位、...）
-
----
-
-#### 12. **GAME_FINISHED** - ゲーム終了
-
-```
-type=GAME_FINISHED
-```
-
----
-
-#### 13. **FINAL_RANKINGS** - 最終順位
-
-```
-type=FINAL_RANKINGS rankings={p1=1, p2=2, p3=3, p4=4}
-```
-
----
-
-#### 14. **ERROR** - エラー通知
-
-```
-type=ERROR code=ILLEGAL_MOVE msg="It's not your turn"
-```
-
-- `code`: エラーコード
-  - `NOT_AUTHENTICATED` - 認証されていない
-  - `MISSING_PARAMS` - 必須パラメータ不足
-  - `ROOM_NOT_FOUND` - 部屋が存在しない
-  - `ROOM_FULL` - 部屋が満員
-  - `ILLEGAL_MOVE` - 不正な手
-  - `INVALID_PASS` - パスできない
-  - 他多数...
-- `msg`: エラーメッセージ
-
----
-
-#### 15. **PONG** - ハートビート応答
-
-```
-type=PONG
-```
-
----
-
-### 通信シーケンス例
-
-#### ケース 1: 新規ゲーム開始まで
-
-```
-Client A                Server                Client B
-   │                      │                      │
-   ├─ HELLO name=Alice ──→│                      │
-   │←──── WELCOME ────────┤                      │
-   │                      │                      │
-   ├─ CREATE_ROOM ────────→│                      │
-   │←─ ROOM_CREATED ──────┤                      │
-   │←─ JOINED ────────────┤                      │
-   │                      │                      │
-   │                      │←─ HELLO name=Bob ───┤
-   │                      ├──── WELCOME ────────→│
-   │                      │                      │
-   │                      │←─ JOIN roomId=R1 ───┤
-   │← PLAYER_JOINED ──────┤──── JOINED ─────────→│
-   │                      │                      │
-   ├─ START roomId=R1 ───→│                      │
-   │← START_ACKNOWLEDGED ─┤                      │
-   │                      │                      │
-   │                      │←─ START roomId=R1 ──┤
-   │← GAME_STARTED ───────┼──── GAME_STARTED ───→│
-   │  (手札配布)           │   (手札配布)          │
-```
-
-#### ケース 2: カードプレイ
-
-```
-Client A                Server                Client B, C, D
-   │                      │                      │
-   ├─ PLAY move=8S ──────→│                      │
-   │                      │ [合法性チェック]     │
-   │                      │ [手札更新]          │
-   │                      │ [特殊効果評価]       │
-   │                      │                      │
-   │← MOVE_PLAYED ────────┼─ MOVE_PLAYED ───────→│
-   │  by=A move=8S        │  by=A move=8S        │
-   │                      │                      │
-   │← SPECIAL_EFFECT ─────┼─ SPECIAL_EFFECT ────→│
-   │  effect=EIGHT_CUT    │  effect=EIGHT_CUT    │
-   │                      │                      │
-   │← FIELD_CLEARED ──────┼─ FIELD_CLEARED ──────→│
-```
-
-#### ケース 3: 再接続
-
-```
-Client                  Server
-   │                      │
-   ├─ HELLO ─────────────→│
-   │  resumeToken=xxx     │ [トークン検証]
-   │                      │ [セッション復元]
-   │←───── WELCOME ───────┤
-   │  playerId=p1         │
-   │  resumeToken=xxx     │
-   │                      │
-   │← STATE_SYNC ─────────┤ [完全な状態送信]
-   │  (現在の手札・盤面)   │
-```
-
----
-
-## 🛠️ 開発ガイド
-
-### コードの理解
-
-#### 重要なクラスとその役割
-
-| クラス                 | 場所                                             | 役割                                             |
-| ---------------------- | ------------------------------------------------ | ------------------------------------------------ |
-| `DaihinminApplication` | `server/src/main/java/com/tus/daihinmin/`        | Spring Boot アプリケーションのエントリーポイント |
-| `GameWebSocketHandler` | `server/src/main/java/com/tus/daihinmin/ws/`     | WebSocket メッセージの受信・処理・送信           |
-| `SessionManager`       | `server/src/main/java/com/tus/daihinmin/ws/`     | プレイヤーセッション管理・再接続処理             |
-| `WebSocketConfig`      | `server/src/main/java/com/tus/daihinmin/ws/`     | WebSocket エンドポイント設定                     |
-| `RoomManager`          | `server/src/main/java/com/tus/daihinmin/engine/` | ゲームルームの作成・管理                         |
-| `GameEngine`           | `server/src/main/java/com/tus/daihinmin/engine/` | ゲームロジック・状態管理                         |
-| `Card`                 | `server/src/main/java/com/tus/daihinmin/engine/` | トランプカードの表現                             |
-| `Move`                 | `server/src/main/java/com/tus/daihinmin/engine/` | プレイヤーの手の表現                             |
-| `AutoPlayAgent`        | `server/src/main/java/com/tus/daihinmin/engine/` | AI 自動プレイ                                    |
-| `RuleEngine`           | `server/src/main/java/com/tus/daihinmin/rules/`  | カスタムルール DSL 評価                          |
-
-### 機能追加の手順
-
-#### 例: 新しい特殊ルール「11 バック」を追加
-
-1. **GameContext に状態フラグを追加**
-
-   ```java
-   // GameEngine.java の GameContext クラス
-   private boolean elevenBackActive = false;
-   ```
-
-2. **Move クラスで判定ロジックを追加**
-
-   ```java
-   // Move.java
-   public boolean containsEleven() {
-       return cards.stream().anyMatch(c -> c.getRank() == Rank.JACK);
-   }
-   ```
-
-3. **GameEngine で効果を評価**
-
-   ```java
-   // GameEngine.java の applyMove() メソッド内
-   if (move.containsEleven()) {
-       context.setElevenBackActive(!context.isElevenBackActive());
-       result.setElevenBackTriggered(true);
-   }
-   ```
-
-4. **クライアントに通知**
-
-   ```java
-   // GameWebSocketHandler.java の handlePlay() メソッド内
-   if (result.isElevenBackTriggered()) {
-       broadcastToRoom(roomId,
-           String.format("type=SPECIAL_EFFECT effect=ELEVEN_BACK active=%s",
-               gameContext.isElevenBackActive()), null);
-   }
-   ```
-
-5. **UI に反映**
-   ```javascript
-   // client/index.html の handleMessage() 関数内
-   case "SPECIAL_EFFECT":
-       if (params.effect === "ELEVEN_BACK") {
-           gameStatus.elevenBack = params.active === "true";
-           log("11バック効果が発動！", "special-effect");
-       }
-       break;
-   ```
-
-### デバッグ方法
-
-#### 1. **ログレベルの調整**
-
-`server/src/main/resources/application.yml` を編集：
-
-```yaml
-logging:
-  level:
-    com.tus.daihinmin: DEBUG # TRACE にすると更に詳細
-    org.springframework.web.socket: DEBUG
-```
-
-#### 2. **IDE でのデバッグ**
-
-**IntelliJ IDEA / Eclipse:**
-
-- `DaihinminApplication.java` を右クリック
-- 「Debug 'DaihinminApplication'」を選択
-- ブレークポイントを設定して動作確認
-
-#### 3. **curl でのテスト**
-
-WebSocket テスト用のツールを使用：
-
-```bash
-# websocat のインストール（macOS）
-brew install websocat
-
-# WebSocketに接続
-websocat ws://localhost:8080/ws
-
-# メッセージ送信（接続後に入力）
-type=HELLO name=TestPlayer
-```
-
-#### 4. **ログファイルの確認**
-
-Docker 環境の場合：
-
-```bash
-# リアルタイムでログ表示
-docker-compose logs -f server
-
-# 特定の文字列で検索
-docker-compose logs server | grep "ERROR"
-
-# 最新100行のみ表示
-docker-compose logs --tail=100 server
-```
-
-### テストの追加
-
-#### 単体テストの例
-
-```java
-// server/src/test/java/com/tus/daihinmin/engine/GameEngineTest.java
-package com.tus.daihinmin.engine;
-
-import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
-
-class GameEngineTest {
-
-    @Test
-    void testIsLegalMove_SingleCard() {
-        GameEngine engine = new GameEngine();
-        GameEngine.GameContext context = new GameEngine.GameContext("testRoom");
-
-        // テストデータのセットアップ
-        List<Card> hand = Arrays.asList(
-            new Card(Card.Suit.SPADES, Card.Rank.EIGHT)
-        );
-        context.getPlayerHands().put("player1", hand);
-        context.setCurrentPlayerId("player1");
-
-        // 合法手のテスト
-        boolean result = engine.isLegalMove("SINGLE:8S", context);
-        assertTrue(result, "SINGLE:8S should be legal");
-    }
-
-    @Test
-    void testIsLegalMove_Revolution() {
-        GameEngine engine = new GameEngine();
-        GameEngine.GameContext context = new GameEngine.GameContext("testRoom");
-
-        // 4枚出し（革命）のテスト
-        List<Card> hand = Arrays.asList(
-            new Card(Card.Suit.SPADES, Card.Rank.EIGHT),
-            new Card(Card.Suit.HEARTS, Card.Rank.EIGHT),
-            new Card(Card.Suit.DIAMONDS, Card.Rank.EIGHT),
-            new Card(Card.Suit.CLUBS, Card.Rank.EIGHT)
-        );
-        context.getPlayerHands().put("player1", hand);
-        context.setCurrentPlayerId("player1");
-
-        boolean result = engine.isLegalMove("QUADRUPLE:8S,8H,8D,8C", context);
-        assertTrue(result, "Quadruple should trigger revolution");
-    }
-}
-```
-
-#### テストの実行
-
-```bash
-cd server
-
-# 全テスト実行
-./gradlew test
-
-# 特定のテストのみ実行
-./gradlew test --tests GameEngineTest
-
-# テストレポート生成
-./gradlew test
-# レポート: build/reports/tests/test/index.html
-```
-
-### 設定ファイルの説明
-
-#### `application.yml`
-
-```yaml
-server:
-  port: 8080 # サーバーポート
-
-spring:
-  application:
-    name: daihinmin-server # アプリケーション名
-
-game:
-  max-tables: 3 # 最大テーブル数
-  max-players-per-table: 4 # テーブルごとの最大プレイヤー数
-  heartbeat-interval: 15000 # ハートビート間隔（ミリ秒）
-  session-timeout: 300000 # セッションタイムアウト（5分）
-
-logging:
-  level:
-    com.tus.daihinmin: DEBUG # ログレベル
-```
-
-#### `build.gradle.kts`
-
-```kotlin
-plugins {
-    java                           # Java プロジェクト
-    id("org.springframework.boot") version "3.2.0"
-    id("io.spring.dependency-management") version "1.1.4"
-}
-
-java {
-    sourceCompatibility = JavaVersion.VERSION_21  # Java 21 使用
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
-dependencies {
-    // Spring Boot 依存関係
-    implementation("org.springframework.boot:spring-boot-starter-web")
-    implementation("org.springframework.boot:spring-boot-starter-websocket")
-    implementation("org.springframework.boot:spring-boot-starter-actuator")
-    // ... その他
-}
-```
-
----
-
-## 🐛 トラブルシューティング
-
-### よくある問題と解決方法
-
-#### 1. **Docker 起動時にポートエラー**
-
-```
-Error: bind: address already in use
-```
-
-**原因**: ポート 8080 または 3000 が既に使用されている
-
-**解決方法**:
-
-```bash
-# 使用中のポートを確認
-lsof -i :8080
-lsof -i :3000
-
-# プロセスを停止
-kill -9 <PID>
-
-# または、docker-compose.yml のポート番号を変更
-ports:
-  - "8081:8080"  # 8080 → 8081 に変更
-```
-
----
-
-#### 2. **WebSocket 接続が失敗する**
-
-```
-WebSocket connection failed
-```
-
-**原因**:
-
-- サーバーが起動していない
-- URL が間違っている
-- CORS の問題
-
-**解決方法**:
-
-```bash
-# サーバー起動確認
-docker-compose ps
-# または
-curl http://localhost:8080/actuator/health
-
-# ログ確認
-docker-compose logs server
-
-# CORS設定確認（WebSocketConfig.java）
-.setAllowedOrigins("*")  # 開発環境のみ
-```
-
----
-
-#### 3. **手札が表示されない**
-
-**原因**: ゲームが開始していない、または接続が切れている
-
-**解決方法**:
-
-1. ブラウザのコンソールを開く（F12）
-2. エラーメッセージを確認
-3. WebSocket 接続状態を確認
-4. 再接続を試す
-
----
-
-#### 4. **カードが出せない（ILLEGAL_MOVE エラー）**
-
-**原因**:
-
-- 手番ではない
-- 場のカードより弱い
-- カードの形式が間違っている
-
-**解決方法**:
-
-1. 現在の手番プレイヤーを確認
-2. 場に出ているカードを確認
-3. カード表記が正しいか確認（例: `8S`, `8S,8D`）
-
----
-
-#### 5. **Gradle ビルドエラー**
-
-```
-Could not find or load main class
-```
-
-**解決方法**:
-
-```bash
-cd server
-
-# Gradleキャッシュをクリア
-./gradlew clean
-
-# 再ビルド
-./gradlew build
-
-# または
-./gradlew bootRun --refresh-dependencies
-```
-
----
-
-#### 6. **Docker イメージのビルドが遅い**
-
-**原因**: 依存関係のダウンロードに時間がかかる
-
-**解決方法**:
-
-```bash
-# BuildKitを有効化（Docker 18.09+）
-export DOCKER_BUILDKIT=1
-
-# ビルド
-docker-compose build --parallel
-```
-
----
-
-## 📚 参考資料
-
-### 公式ドキュメント
-
-- [Spring Boot Documentation](https://spring.io/projects/spring-boot)
-- [Spring WebSocket](https://docs.spring.io/spring-framework/reference/web/websocket.html)
-- [Docker Documentation](https://docs.docker.com/)
-- [Gradle User Manual](https://docs.gradle.org/)
-
-### プロジェクト内ドキュメント
-
-- [`project-requirements-document.md`](project-requirements-document.md) - 詳細な要件定義書
-- [`DOCKER_GUIDE.md`](DOCKER_GUIDE.md) - Docker の詳細ガイド
-
-### 学習リソース
-
-- [Java 21 Features](https://openjdk.org/projects/jdk/21/)
-- [WebSocket Protocol (RFC 6455)](https://datatracker.ietf.org/doc/html/rfc6455)
-- [大富豪のルール](https://ja.wikipedia.org/wiki/%E5%A4%A7%E5%AF%8C%E8%B1%AA)
-
----
-
-## 🤝 コントリビューション
-
-このプロジェクトは学習目的のプロジェクトです。
-
-### 貢献方法
-
-1. このリポジトリをフォーク
-2. 機能ブランチを作成 (`git checkout -b feature/amazing-feature`)
-3. 変更をコミット (`git commit -m 'Add amazing feature'`)
-4. ブランチをプッシュ (`git push origin feature/amazing-feature`)
-5. プルリクエストを作成
-
----
-
-## 📄 ライセンス
-
-このプロジェクトは学習目的で作成されています。
-
----
-
-## 👥 作成者
-
-TUS（東京理科大学）- 2025 年度 2 学期プロジェクト
-
----
-
-## 📝 更新履歴
-
-### v0.0.1-SNAPSHOT (2025-10-16)
-
-- ✅ 初期リリース
-- ✅ 基本的な大富豪ゲームロジック実装
-- ✅ WebSocket 通信実装
-- ✅ 革命・8 切り・J バックルール実装
-- ✅ 自動プレイ機能実装
-- ✅ Docker 対応
-- ✅ 再接続機能実装
-
----
-
-<div align="center">
-
-**🎴 大富豪アプリケーション**
-
-[🔝 トップに戻る](#-大富豪アプリケーション)
-
-Made with ❤️ by TUS Team
-
-</div>
-````
-
-## 開発・拡張
-
-### ルール DSL の例
+投稿する JSON (例: 初心者モード):
 
 ```json
 {
-  "dslVersion": 1,
-  "id": "rule.8cut",
-  "name": "8切り",
-  "trigger": "MOVE_APPLIED",
-  "if": { "anyCard": { "rank": 8 } },
-  "then": [{ "flushTrick": true }]
+  "id": "beginner_mode",
+  "name": "初心者モード",
+  "description": "8切りのみ",
+  "jokerCount": 0,
+  "rules": [
+    {
+      "id": "eight_cut",
+      "name": "8切り",
+      "timing": "AFTER_CARD_PLAYED",
+      "condition": { "type": "CARD_CONTAINS_RANK", "rank": 8 },
+      "effects": [{ "type": "CLEAR_FIELD" }],
+      "priority": 100,
+      "enabled": true
+    }
+  ]
 }
 ```
 
-### テスト
+### WebSocket プロトコル (JSON 専用)
 
-```bash
-cd server
-./gradlew test
+`/ws` エンドポイントでは、クライアント・サーバー双方が JSON で `type` フィールドを持つメッセージをやり取りします。`GameWebSocketHandler` が Jackson を用いて `Map<String,String>` に変換し、`GameMessagingService` は `MessageDto` / `GameStateMessage` を JSON にシリアライズして送信します。
+
+#### メッセージ共通仕様
+
+- **送信形式**: `{"type":"<MESSAGE_TYPE>", ...}`  
+  ヘッダや区切り文字を使わず、1 メッセージ = 1 JSON 文字列。
+- **応答形式**: `MessageDto` (歓迎/通知/エラー) または `GameStateMessage` (ゲーム状態)。
+- **セッション紐付け**: `HELLO` 成功後に `resumeToken` を受け取り、以降のメッセージで再接続できます。
+- **エラー通知**: 例 `{"type":"ERROR","code":"ROOM_NOT_FOUND","message":"Room does not exist"}`。
+
+#### 代表的なメッセージ例
+
+| 種別 | 送信内容 (例) | サーバー応答 |
+| --- | --- | --- |
+| `HELLO` | `{"type":"HELLO","name":"Alice","resumeToken":null}` | `WELCOME` (playerId/resumeToken) |
+| `CREATE_ROOM` | `{"type":"CREATE_ROOM","roomId":"ROOM1","seats":4,"name":"Alice","ruleSetId":"default"}` | `ROOM_CREATED`, 続いて `JOINED` |
+| `JOIN` | `{"type":"JOIN","roomId":"ROOM1","name":"Bob"}` | `JOINED` + 既存プレイヤーへ通知 |
+| `START` | `{"type":"START","roomId":"ROOM1"}` (ホストのみ) | `GAME_STARTED` (手札、プレイヤー一覧、適用ルール) |
+| `PLAY` | `{"type":"PLAY","roomId":"ROOM1","move":"PAIR:3H,3S"}` | `GAME_STATE` |
+| `PASS` | `{"type":"PASS","roomId":"ROOM1"}` | `GAME_STATE` |
+| `SEVEN_PASS_SELECT` | `{"type":"SEVEN_PASS_SELECT","roomId":"ROOM1","cards":"3H,4C"}` | `GAME_STATE` |
+| `AUTO_PLAY_TOGGLE` | `{"type":"AUTO_PLAY_TOGGLE","enable":true}` | `AUTO_PLAY_ENABLED` |
+| `UPDATE_RULESET` | `{"type":"UPDATE_RULESET","ruleSetId":"advanced_rules"}` | `RULESET_UPDATED` |
+| `HEARTBEAT` | `{"type":"HEARTBEAT"}` | `{ "type":"PONG" }` |
+
+`GAME_STATE` メッセージ例 (短縮):
+
+```json
+{
+  "type": "GAME_STATE",
+  "timestamp": 1736200000000,
+  "myHand": ["3D","4D","5H"],
+  "field": { "cards": ["5C","5S"], "playerId": "p2", "playerName": "Bob" },
+  "gameStatus": { "revolution": false, "jback": true, "reverse": false, "sequence": false },
+  "players": [
+    { "id": "p1", "name": "Alice", "cardCount": 5, "isCurrentTurn": true },
+    { "id": "p2", "name": "Bob", "cardCount": 3, "lastAction": "PLAYED" }
+  ],
+  "events": [{ "type": "JBACK", "message": "11バック発動！", "playerId": "p2" }],
+  "sevenPass": null,
+  "gameFinished": false
+}
 ```
 
-## ライセンス
+このメッセージは各プレイヤーごとに `myHand` と `isCurrentTurn` などが異なります。`GameStateBuilder` が `GameContext` をもとにプレイヤー視点へ変換し、`GameMessagingService.broadcastGameState` が順次送信します。
 
-学習目的のプロジェクトです。
+---
+
+---
+
+## RuleSet JSON → Java オブジェクト化の流れ
+
+1. **クライアント送信**  
+   ルールエディタや `setupDefaultRules()` が `POST /api/rules` に JSON を送ります。この JSON は `RuleSetDto` (`id`, `name`, `description`, `jokerCount`, `rules[]` など) の形と一致させます。
+
+2. **コントローラ層**  
+   `RuleController.registerRuleSet()` で `@Valid @RequestBody RuleSetDto` として受け取り、バリデーションを通過した DTO を `RuleService` へ渡します。
+
+3. **サービス層**  
+   `RuleService.registerRuleSet()` が `RuleParser.parseRuleSetFromDto(dto)` を呼び、組み立てられた `RuleSet` (Java オブジェクト) をキャッシュ (`ConcurrentHashMap`) に保存します。ここで ID 衝突や JSON 不備があれば `IllegalArgumentException` を投げ、HTTP 400 を返します。
+
+4. **RuleParser の役割**  
+   - `RuleSetDto` に含まれる `RuleDto` を 1 つずつ処理し、`ConditionFactory` と `EffectFactory` を使って JSON 定義を Java 実装 (`CardContainsRankCondition`, `ClearFieldEffect` など) に変換します。  
+   - `RuleTiming.fromCode()` で実行タイミングを列挙型へ変換し、`Rule.Builder` に priority/enabled などをセットします。  
+   - DTO に `jokerCount` があれば `RuleSet` に記録し、`GameEngine` がカード配布時にジョーカー枚数を調整します。
+
+5. **利用**  
+   - ルーム作成時 (`CREATE_ROOM`) に `ruleSetId` もしくは `ruleSetJson` を指定すると、`RuleService` 経由で `RuleSet` が取得され `RoomManager` に渡されます。  
+   - ゲーム開始時 (`startGame`) に `GameContext.setRuleSet()` へセットされ、`RuleEngine` が `RuleTiming` ごとに Condition/Effect を実行します。
+
+この流れにより、ユーザーが投稿した JSON ルールセットは型安全な Java オブジェクトとして評価・実行されます。
+
+---
+
+## デプロイと運用
+
+### Docker イメージ
+
+| サービス | ベース | 特徴 |
+| --- | --- | --- |
+| `server/Dockerfile` | `gradle:8.5-jdk21` → `eclipse-temurin:21-jre-alpine` | マルチステージで `bootJar` をビルド。`SPRING_PROFILES_ACTIVE=production`、`JAVA_OPTS` を環境変数で注入。Actuator ヘルスチェック (`/actuator/health`) で監視。 |
+| `client/Dockerfile` | `nginx:alpine` | HTML をコピーして 80 番待受け。 |
+
+`compose.yml` は `daihinmin-network` (bridge) 上で server(8080) と client(80/3000) を連携させます。`depends_on`/`healthcheck` によりサーバーが起動してからクライアントを公開します。
+
+### ローカル開発 (Docker なし)
+
+```bash
+# サーバー
+cd server
+./gradlew bootRun
+
+# クライアント (任意の静的サーバー)
+cd client
+python -m http.server 3000
+# ブラウザから http://localhost:3000 を開き、WebSocket URL を ws://localhost:8080/ws に設定
+```
+
+### ログと設定
+
+- ログ: `SLF4J + Logback` が標準出力に INFO/DEBUG を出します。AutoPlay や特殊ルール発動時のログが GameEngine/AutoPlayAgent から出力されます。
+- 設定: `server/src/main/resources/application.yml` に Spring 設定 (WebSocket, Actuator 等) を記述。
+- `JAVA_OPTS` でヒープサイズなどを Compose から調整可能。
+
+---
+
+## テストとログ
+
+- `./server/gradlew test` で `server/src/test/java` の単体/統合テスト (例: 7 渡しルールの統合テスト) を実行します。結果は `test-reports/` に保存されます。
+- 7 渡し実装に関する詳細とテストケースは `server/docs/IMPLEMENTATION_SUMMARY.md` と `server/docs/SEVEN_PASS_RULE_IMPLEMENTATION.md` を参照してください。
+- AutoPlay や RuleEngine の挙動は INFO ログで追跡できるため、`docker compose logs -f server` でリアルタイム監視するのが簡単です。
+
+---
+
+## 設計判断と理由
+
+- **Spring Boot + Java 21**: WebSocket (`TextWebSocketHandler`)・REST (`@RestController`)・バリデーション (Jakarta Validation)・Actuator ヘルスチェックを 1 つのフレームワークで統一でき、JDK21 の Virtual Thread 互換性も担保できるため採用しています。
+- **Jackson JSON シリアライゼーション**: ルールセット (Condition/Effect) やゲーム状態を人間可読な JSON でやり取りでき、クライアントからの POST をそのまま DTO にバインドできるため。`RuleParser` の柔軟性が高まります。
+- **ルールエンジン (Condition × Effect)**: ルールごとの優先度・有効/無効状態を JSON だけで定義でき、`rule-creator.html` や外部ツールから変更可能にするため。7 渡しのような複雑な挙動も `RuleContext` の動的データで再利用できます。
+- **AutoPlay をサーバー側に実装**: クライアントに AI ロジックを置かず、遅延やチートに影響されない形で CPU 行動を決定するため。`ScheduledExecutorService` で遅延実行し、通常の `PLAY/PASS` ルーチンを再利用します。
+- **Docker マルチステージ**: ビルドと実行環境を分離し、本番向けイメージのサイズ削減・ビルドキャッシュの効率化を図るため。サーバー側では Actuator をヘルスチェックに利用し、orchestrator からの監視を簡易化。
+- **nginx + 静的 HTML**: 要件上 Chrome 向けの軽量 UI が必要であり、高度なビルドステップ無しでも即座に配布できる。nginx を採用することでブラウザキャッシュ制御も簡単になります。
+- **レガシー `GameRule` 継続**: 旧クライアントとの互換性確保のため、単純な ON/OFF ルールを維持しつつ、新しい `RuleSet` へ移行しやすい設計にしています。
+
+---
+
+## 追加ドキュメント
+
+- `project-requirements-document.md`: 元 PRD。機能要件・通信仕様の歴史を確認できます。
+- `DOCKER_GUIDE.md`: 各種 docker compose コマンドやデバッグ時の Tips。
+- `server/docs/IMPLEMENTATION_SUMMARY.md`: 7 渡しリファクタ概要。
+- `server/docs/SEVEN_PASS_RULE_IMPLEMENTATION.md`: Condition/Effect の例と応用。
+
+開発を進める際は、これらと本 README を併せて参照してください。質問や改善案があれば issue/PR 等で共有をお願いします。
