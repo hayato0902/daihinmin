@@ -133,13 +133,15 @@
         font-weight: bold;
       }
       .field-history-section {
-        width: 100%;
+        width: fit-content;
+        max-width: 100%;
         margin-bottom: 20px;
         background: #f9fafb;
         border: 1px solid #e5e7eb;
         border-radius: 12px;
         padding: 15px;
         box-shadow: inset 0 1px 3px rgba(0,0,0,0.05);
+        overflow-x: hidden;
       }
       .field-history-header {
         margin: 0 0 10px;
@@ -156,19 +158,26 @@
         padding: 10px;
         margin-bottom: 10px;
         background: white;
+        max-width: 100%;
+        width: fit-content;
+        box-sizing: border-box;
+        overflow: hidden;
       }
       .field-history-meta {
         font-size: 0.95rem;
         color: #4b5563;
         margin-bottom: 8px;
       }
-      .field-history-cards {
+      .field-history-row {
         display: flex;
         align-items: flex-end;
-        flex-wrap: wrap;
+        margin-bottom: 0.5rem;
+        max-width: 100%;
+        overflow: hidden;
       }
       .field-history-card {
         margin-left: -2.5rem;
+        flex-shrink: 0;
       }
       .field-history-card:first-child {
         margin-left: 0;
@@ -734,23 +743,32 @@
         const metaDiv = document.createElement('div');
         metaDiv.className = 'field-history-meta';
         metaDiv.textContent = `これまでに出たカード (${fieldHistory.length}枚)`;
+        entryDiv.appendChild(metaDiv);
 
-        const cardsRow = document.createElement('div');
-        cardsRow.className = 'field-history-cards';
+        // 12枚ごとに行分割
+        const cardsPerRow = 12;
+        const rows = [];
+        for (let i = 0; i < fieldHistory.length; i += cardsPerRow) {
+          rows.push(fieldHistory.slice(i, i + cardsPerRow));
+        }
 
-        fieldHistory.forEach((card, index) => {
-          const wrapper = document.createElement('div');
-          wrapper.className = 'field-history-card';
-          if (index === 0) {
-            wrapper.style.marginLeft = '0';
-          }
-          const cardElement = createCardElement(card, false, null);
-          wrapper.appendChild(cardElement);
-          cardsRow.appendChild(wrapper);
+        // 各行を作成
+        rows.forEach((rowCards) => {
+          const rowDiv = document.createElement('div');
+          rowDiv.className = 'field-history-row';
+
+          rowCards.forEach((card, cardIndex) => {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'field-history-card';
+            // 各行の最初のカードはmargin-left: 0（CSSの:first-childで自動適用）
+            const cardElement = createCardElement(card, false, null);
+            wrapper.appendChild(cardElement);
+            rowDiv.appendChild(wrapper);
+          });
+
+          entryDiv.appendChild(rowDiv);
         });
 
-        entryDiv.appendChild(metaDiv);
-        entryDiv.appendChild(cardsRow);
         container.appendChild(entryDiv);
       }
 
