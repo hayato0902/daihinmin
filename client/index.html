@@ -87,6 +87,23 @@
         0%, 100% { transform: scale(1); }
         50% { transform: scale(1.05); box-shadow: 0 0 10px rgba(40, 167, 69, 0.5); }
       }
+      select {
+        padding: 8px 12px;
+        margin: 5px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        font-size: 14px;
+        background: white;
+        cursor: pointer;
+      }
+      select:disabled {
+        background: #e9ecef;
+        cursor: not-allowed;
+      }
+      label {
+        font-size: 14px;
+        margin-right: 5px;
+      }
       input {
         padding: 8px;
         border: 1px solid #ddd;
@@ -356,6 +373,14 @@
             />
             <button id="playBtn" onclick="playMove()" disabled>出す</button>
             <button id="passBtn" onclick="pass()" disabled>パス</button>
+          </div>
+          
+          <div style="margin-top: 10px;">
+            <label for="aiTypeSelect">AIタイプ: </label>
+            <select id="aiTypeSelect">
+              <option value="RANDOM">ランダムAI (弱い)</option>
+              <option value="MCTS">MCTS AI (強い)</option>
+            </select>
             <button id="autoPlayBtn" onclick="toggleAutoPlay()" disabled>
               自動プレイ
             </button>
@@ -1826,27 +1851,35 @@
         console.log("toggleAutoPlay called, isAutoPlay:", isAutoPlay);
         if (ws && ws.readyState === WebSocket.OPEN) {
           const enable = !isAutoPlay;
+          const aiTypeSelect = document.getElementById("aiTypeSelect");
+          const aiType = aiTypeSelect ? aiTypeSelect.value : "RANDOM";
+          
           // JSON形式でメッセージを送信
           const msg = {
             type: "AUTO_PLAY_TOGGLE",
-            enable: enable
+            enable: enable,
+            aiType: aiType
           };
           const msgJson = JSON.stringify(msg);
           console.log("Sending AUTO_PLAY message:", msgJson);
           ws.send(msgJson);
           log(`送信: ${msgJson}`);
-        } else {
-          console.log("WebSocket not open");
         }
       }
 
       function updateAutoPlayButton() {
         console.log("updateAutoPlayButton called, isAutoPlay:", isAutoPlay);
         const btn = document.getElementById("autoPlayBtn");
+        const aiTypeSelect = document.getElementById("aiTypeSelect");
+        
         if (isAutoPlay) {
           btn.classList.add("active");
+          btn.textContent = "自動プレイ停止";
+          if (aiTypeSelect) aiTypeSelect.disabled = true;  // AIタイプ選択を無効化
         } else {
           btn.classList.remove("active");
+          btn.textContent = "自動プレイ";
+          if (aiTypeSelect) aiTypeSelect.disabled = false;  // AIタイプ選択を有効化
         }
       }
 

@@ -30,6 +30,13 @@ public class GameEngine {
     }
     
     /**
+     * RuleEngineを取得
+     */
+    public RuleEngine getRuleEngine() {
+        return ruleEngine;
+    }
+    
+    /**
      * ゲームを初期化（手札分配など）
      */
     public GameContext initializeGame(String roomId, int seats, List<String> playerIds, GameRule rule, RuleSet ruleSet) {
