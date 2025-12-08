@@ -297,6 +297,13 @@
             </button>
           </div>
 
+          <h3>ゲーム開始</h3>
+          <div>
+            <button id="startGameBtn" onclick="startGame()" disabled>
+              ゲーム開始
+            </button>
+          </div>
+
           <h3>ルール設定</h3>
           <div style="background: #f8f9fa; padding: 10px; border-radius: 4px; margin: 5px 0;">
             <p style="margin: 0 0 8px 0; font-size: 0.85em; color: #555;">
@@ -317,14 +324,21 @@
             </div>
           </div>
 
-          <h3>ゲーム開始</h3>
+          <h3>ゲーム操作</h3>
           <div>
-            <button id="startGameBtn" onclick="startGame()" disabled>
-              ゲーム開始
+            <input
+              type="text"
+              id="moveInput"
+              placeholder="例: 8S または 8S,8D"
+            />
+            <button id="playBtn" onclick="playMove()" disabled>出す</button>
+            <button id="passBtn" onclick="pass()" disabled>パス</button>
+            <button id="autoPlayBtn" onclick="toggleAutoPlay()" disabled>
+              自動プレイ
             </button>
           </div>
 
-          <h3>ゲーム操作</h3>
+          <h3 style="display: none;">デバッグ</h3>
           <div>
             <input
               type="text"
