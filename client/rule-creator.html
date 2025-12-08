@@ -564,16 +564,15 @@
                 </div>
 
                 <div class="form-group" style="background: #f8f9fa; padding: 20px; border-radius: 10px; border: 2px solid #667eea;">
-                    <label for="jokerCount" style="font-size: 1.1em; font-weight: 600; color: #333;">
-                        <span class="icon">🃏</span> ジョーカー枚数
+                    <label style="font-size: 1.1em; font-weight: 600; color: #333; display: flex; align-items: center; gap: 10px;">
+                        <span class="icon">🃏</span> ジョーカー
+                        <div class="toggle-switch" id="jokerToggle" onclick="toggleJoker()" style="margin-left: auto;">
+                            <div class="slider"></div>
+                        </div>
                     </label>
-                    <input type="number" id="jokerCount" min="0" max="4" value="1"
-                           title="ジョーカー枚数を指定（0〜4）"
-                           style="font-size: 1.2em; padding: 12px; margin-top: 10px;">
                     <small style="color: #666; display: block; margin-top: 10px; line-height: 1.6;">
-                        💡 <strong>推奨:</strong> 4人プレイの場合は1〜2枚<br>
-                        ⚠️ 0枚にするとジョーカー無しのゲームになります<br>
-                        📌 最大4枚まで設定可能です
+                        💡 <strong>ON:</strong> ジョーカー1枚を含めてゲームを開始します<br>
+                        ⚠️ <strong>OFF:</strong> ジョーカー無しのゲームになります
                     </small>
                 </div>
 
@@ -1307,7 +1306,7 @@
                 id: rulesetId,
                 name: rulesetName,
                 description: rulesetDescription || '',
-                jokerCount: parseInt(document.getElementById('jokerCount') && document.getElementById('jokerCount').value || '0', 10),
+                jokerCount: document.getElementById('jokerToggle').classList.contains('on') ? 1 : 0,
                 rules: rules.map(rule => ({
                     id: rule.id,
                     name: rule.name,
@@ -1347,7 +1346,7 @@
                 id: rulesetId,
                 name: rulesetName,
                 description: rulesetDescription || '',
-                jokerCount: parseInt(document.getElementById('jokerCount') && document.getElementById('jokerCount').value || '0', 10),
+                jokerCount: document.getElementById('jokerToggle').classList.contains('on') ? 1 : 0,
                 rules: rules.map(rule => ({
                     id: rule.id,
                     name: rule.name,
@@ -1427,6 +1426,20 @@
                 }, 5000);
             }
         }
+        
+        // ジョーカートグルの切り替え
+        function toggleJoker() {
+            const toggle = document.getElementById('jokerToggle');
+            toggle.classList.toggle('on');
+        }
+        
+        // ページロード時にジョーカーをデフォルトON（1枚）に設定
+        document.addEventListener('DOMContentLoaded', () => {
+            const jokerToggle = document.getElementById('jokerToggle');
+            if (jokerToggle) {
+                jokerToggle.classList.add('on'); // デフォルトON
+            }
+        });
     </script>
 </body>
 </html>
