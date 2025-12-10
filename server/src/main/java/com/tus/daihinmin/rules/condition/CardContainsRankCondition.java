@@ -32,7 +32,12 @@ public class CardContainsRankCondition implements Condition {
         // 出されたカードの中に指定されたランクが何枚含まれているかカウント
         int count = 0;
         for (Card card : context.getPlayedCards()) {
+            // 通常カードのランクチェック
             if (card.getRank().getValue() == rank) {
+                count++;
+            }
+            // ジョーカーで代替ランクが設定されている場合もチェック
+            else if (card.isJokerWithSubstitute() && card.getSubstituteRank().getValue() == rank) {
                 count++;
             }
         }

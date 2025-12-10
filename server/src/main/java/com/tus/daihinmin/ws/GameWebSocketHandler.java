@@ -286,7 +286,6 @@ logger.info("ruleSetJson raw value: {}", raw);
         ruleSet.getEnabledRuleCount(),
         ruleSet.getAllRules()
     );
-
     room = roomManager.createRoomWithIdAndRuleSet(roomId, seats, ruleSet);
 
 } else if (params.containsKey("ruleSetId")) {
@@ -583,6 +582,7 @@ logger.info("ruleSetJson raw value: {}", raw);
     private void handlePlay(WebSocketSession session, Map<String, String> params) throws IOException {
         String roomId = params.get("roomId");
         String move = params.get("move");
+        String jokerSubstitute = params.get("jokerSubstitute");
         String playerId = findPlayerIdBySession(session.getId());
         
         if (playerId == null || playerId.equals("unknown")) {
@@ -599,6 +599,12 @@ logger.info("ruleSetJson raw value: {}", raw);
         if (gameContext == null) {
             sendError(session, "GAME_NOT_STARTED", "Game has not started");
             return;
+        }
+        
+        // ジョーカーの代替ランクが指定されていれば、moveを拡張
+        if (jokerSubstitute != null && !jokerSubstitute.isEmpty()) {
+            move = enhanceMoveWithJokerSubstitute(move, jokerSubstitute);
+            logger.debug("Original move: {}, Enhanced move: {}", params.get("move"), move);
         }
         
         // GameEngineで手の合法性チェックと適用
@@ -1015,6 +1021,40 @@ logger.info("ruleSetJson raw value: {}", raw);
     private String findPlayerIdBySession(String sessionId) {
         String playerId = connectionRegistry.findPlayerIdBySession(sessionId);
         return playerId != null ? playerId : "unknown";
+    }
+
+    /**
+     * ジョーカーを含むmove文字列に対して、ジョーカーの代替ランクを適用する
+     * 例: move="5D,6D,JK", jokerSubstitute="7" → "5D,6D,JK:7"
+     */
+    private String enhanceMoveWithJokerSubstitute(String move, String jokerSubstitute) {
+        if (move == null || jokerSubstitute == null) return move;
+        
+        String[] cards = move.split(",");
+        StringBuilder enhanced = new StringBuilder();
+        
+        for (int i = 0; i < cards.length; i++) {
+            String card = cards[i].trim();
+            if (isJokerCard(card)) {
+                enhanced.append("JK:").append(jokerSubstitute);
+            } else {
+                enhanced.append(card);
+            }
+            if (i < cards.length - 1) {
+                enhanced.append(",");
+            }
+        }
+        
+        return enhanced.toString();
+    }
+    
+    /**
+     * カード文字列がジョーカーかどうかを判定
+     */
+    private boolean isJokerCard(String card) {
+        if (card == null) return false;
+        String c = card.trim().toUpperCase();
+        return c.equals("JK") || c.equals("JOKER") || c.equals("*") || c.equals("X");
     }
 
     /**

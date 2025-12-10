@@ -71,14 +71,25 @@ public class Card {
     
     private final Suit suit;
     private final Rank rank;
+    private Rank substituteRank; // ジョーカーの代替ランク
     
     public Card(Suit suit, Rank rank) {
         this.suit = suit;
         this.rank = rank;
+        this.substituteRank = null;
     }
     
     public Suit getSuit() { return suit; }
     public Rank getRank() { return rank; }
+    public Rank getSubstituteRank() { return substituteRank; }
+    public void setSubstituteRank(Rank substituteRank) { this.substituteRank = substituteRank; }
+    
+    /**
+     * このカードがジョーカーで代替ランクが設定されているか
+     */
+    public boolean isJokerWithSubstitute() {
+        return rank == Rank.JOKER && substituteRank != null;
+    }
     
     /**
      * カードの文字列表現（例: "AS" = エースのスペード、"JK" = ジョーカー）
@@ -103,6 +114,16 @@ public class Card {
         // ジョーカー判定（"JK", "JOKER", "*", "X" など）
         if (cardStr.equals("JK") || cardStr.equals("JOKER") || cardStr.equals("*") || cardStr.equals("X")) {
             return new Card(null, Rank.JOKER);
+        }
+        
+        // ジョーカーの代替指定 "JK:8" のような形式
+        if (cardStr.startsWith("JK:") || cardStr.startsWith("JOKER:")) {
+            String[] parts = cardStr.split(":");
+            if (parts.length == 2) {
+                Card joker = new Card(null, Rank.JOKER);
+                joker.setSubstituteRank(Rank.fromCode(parts[1]));
+                return joker;
+            }
         }
         
         // 通常のカード: 最後の文字がスート、それ以前がランク
