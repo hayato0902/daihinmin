@@ -75,6 +75,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // AutoPlayAgentの設定
         this.autoPlayAgent.setGameEngine(gameEngine);
         this.autoPlayAgent.setRoomManager(roomManager);
+        this.autoPlayAgent.setRuleEngine(gameEngine.getRuleEngine());  // RuleEngineを設定
         this.autoPlayAgent.setCallback(new AutoPlayAgent.AutoPlayCallback() {
             @Override
             public void onAutoPlay(String playerId, String move, String roomId) {
@@ -808,9 +809,19 @@ logger.info("ruleSetJson raw value: {}", raw);
         
         String enable = params.getOrDefault("enable", "true");
         if ("true".equals(enable)) {
-            autoPlayAgent.enableAutoPlay(playerId);
+            // AIタイプを取得（デフォルトはRANDOM）
+            String aiTypeStr = params.getOrDefault("aiType", "RANDOM");
+            AutoPlayAgent.AIType aiType;
+            try {
+                aiType = AutoPlayAgent.AIType.valueOf(aiTypeStr.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                logger.warn("Invalid AI type: {}, defaulting to RANDOM", aiTypeStr);
+                aiType = AutoPlayAgent.AIType.RANDOM;
+            }
+            
+            autoPlayAgent.enableAutoPlay(playerId, aiType);
             MessageDto.AutoPlayEnabledMessage msg = new MessageDto.AutoPlayEnabledMessage(
-                playerId, "Auto play enabled"
+                playerId, "Auto play enabled (" + aiType + ")"
             );
             messagingService.sendJson(session, msg);
         } else {

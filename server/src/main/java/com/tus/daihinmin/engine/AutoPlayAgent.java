@@ -12,6 +12,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import com.tus.daihinmin.engine.ai.MCTSAgent;
+import com.tus.daihinmin.rules.RuleEngine;
+
 /**
  * 自動プレイエージェント
  * 指定されたプレイヤーを自動的にプレイする
@@ -19,14 +22,22 @@ import org.springframework.stereotype.Component;
 @Component
 public class AutoPlayAgent {
     
+    public enum AIType {
+        RANDOM,  // ランダムAI（最弱の手を出す）
+        MCTS     // MCTS AI（モンテカルロ木探索）
+    }
+    
     private static final Logger logger = LoggerFactory.getLogger(AutoPlayAgent.class);
     
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private final ConcurrentHashMap<String, Boolean> autoPlayers = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, AIType> playerAITypes = new ConcurrentHashMap<>();
     
     private GameEngine gameEngine;
     private RoomManager roomManager;
+    private RuleEngine ruleEngine;
     private AutoPlayCallback callback;
+    private MCTSAgent mctsAgent;
     
     public interface AutoPlayCallback {
         void onAutoPlay(String playerId, String move, String roomId);
@@ -42,16 +53,32 @@ public class AutoPlayAgent {
         this.roomManager = roomManager;
     }
     
+    public void setRuleEngine(RuleEngine ruleEngine) {
+        this.ruleEngine = ruleEngine;
+        // RuleEngineが設定されたらMCTS AIを初期化
+        if (ruleEngine != null) {
+            this.mctsAgent = new MCTSAgent(ruleEngine);
+        }
+    }
+    
     public void setCallback(AutoPlayCallback callback) {
         this.callback = callback;
     }
     
     /**
-     * プレイヤーを自動プレイモードに設定
+     * プレイヤーを自動プレイモードに設定（デフォルトはランダムAI）
      */
     public void enableAutoPlay(String playerId) {
+        enableAutoPlay(playerId, AIType.RANDOM);
+    }
+    
+    /**
+     * プレイヤーを指定したAIタイプで自動プレイモードに設定
+     */
+    public void enableAutoPlay(String playerId, AIType aiType) {
         autoPlayers.put(playerId, true);
-        logger.info("Auto play enabled for player: {}", playerId);
+        playerAITypes.put(playerId, aiType);
+        logger.info("Auto play enabled for player: {} with AI type: {}", playerId, aiType);
     }
     
     /**
@@ -59,6 +86,7 @@ public class AutoPlayAgent {
      */
     public void disableAutoPlay(String playerId) {
         autoPlayers.remove(playerId);
+        playerAITypes.remove(playerId);
         logger.info("Auto play disabled for player: {}", playerId);
     }
     
@@ -67,6 +95,13 @@ public class AutoPlayAgent {
      */
     public boolean isAutoPlay(String playerId) {
         return autoPlayers.getOrDefault(playerId, false);
+    }
+    
+    /**
+     * プレイヤーのAIタイプを取得
+     */
+    public AIType getAIType(String playerId) {
+        return playerAITypes.getOrDefault(playerId, AIType.RANDOM);
     }
     
     /**
@@ -105,15 +140,18 @@ public class AutoPlayAgent {
         if (handlePendingSevenPass(roomId, playerId, gameContext)) {
             return;
         }
-        String move = findBestMove(gameContext, playerId);
+        
+        // AIタイプに応じて最適な手を見つける
+        AIType aiType = getAIType(playerId);
+        String move = findBestMove(gameContext, playerId, aiType);
         
         if (move != null) {
-            logger.info("Auto player {} plays: {}", playerId, move);
+            logger.info("Auto player {} ({}) plays: {}", playerId, aiType, move);
             if (callback != null) {
                 callback.onAutoPlay(playerId, move, roomId);
             }
         } else {
-            logger.info("Auto player {} passes", playerId);
+            logger.info("Auto player {} ({}) passes", playerId, aiType);
             if (callback != null) {
                 callback.onAutoPass(playerId, roomId);
             }
@@ -121,12 +159,46 @@ public class AutoPlayAgent {
     }
     
     /**
-     * 最適な手を見つける（最弱のカードを出す）
-     */
-    /**
-     * ゲーム状態を元に最適な手を見つける
+     * ゲーム状態を元に最適な手を見つける（デフォルトはランダムAI）
      */
     public String findBestMove(GameEngine.GameContext gameContext, String playerId) {
+        return findBestMove(gameContext, playerId, AIType.RANDOM);
+    }
+    
+    /**
+     * 指定されたAIタイプで最適な手を見つける
+     */
+    public String findBestMove(GameEngine.GameContext gameContext, String playerId, AIType aiType) {
+        if (aiType == AIType.MCTS && mctsAgent != null) {
+            return findBestMoveMCTS(gameContext, playerId);
+        } else {
+            return findBestMoveRandom(gameContext, playerId);
+        }
+    }
+    
+    /**
+     * MCTS AIを使って最適な手を見つける
+     */
+    private String findBestMoveMCTS(GameEngine.GameContext gameContext, String playerId) {
+        if (mctsAgent == null) {
+            logger.warn("MCTS agent not initialized, falling back to random AI");
+            return findBestMoveRandom(gameContext, playerId);
+        }
+        
+        try {
+            String move = mctsAgent.findBestMove(gameContext, playerId);
+            return move;
+        } catch (Exception e) {
+            logger.error("Error in MCTS AI for player {}: {}", playerId, e.getMessage(), e);
+            // MCTSでエラーが発生した場合はランダムAIにフォールバック
+            return findBestMoveRandom(gameContext, playerId);
+        }
+    }
+    
+    /**
+     * ランダムAI（最弱のカードを出す）を使って手を見つける
+     */
+    private String findBestMoveRandom(GameEngine.GameContext gameContext, String playerId) {
         List<Card> playerHand = gameContext.getPlayerHands().get(playerId);
         if (playerHand == null || playerHand.isEmpty()) {
             return null;
