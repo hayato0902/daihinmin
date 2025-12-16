@@ -469,7 +469,7 @@
         enableFiveSkip: false, // ← 追加するならここ
         // 他のルールもここに追加
       };
-      let playerActions = {};
+      let playerActions = {}; // { playerId: { action: string, detail: object|null } }
       let isAutoPlay = false;
       let gameFinished = false; // ゲーム終了フラグ
       let selectedCards = []; // 選択中のカード配列
@@ -477,6 +477,29 @@
       let playerCardsCount = {}; // 各プレイヤーの残りカード数 {playerId: count}
       let lastFieldCards = []; // 直近の場カード
       let fieldHistory = []; // 流れたカード履歴
+
+      function formatPlayerAction(rawAction, detail) {
+        if (!rawAction || (typeof rawAction === 'string' && rawAction.trim() === '')) {
+          return '待機中';
+        }
+        const normalized = rawAction.trim().toUpperCase();
+        if (normalized === 'PASS' || normalized === 'PASSED') {
+          return 'パス';
+        }
+        if (normalized === 'WAIT' || normalized === 'WAITING') {
+          return '待機中';
+        }
+        if (normalized === 'PLAYED') {
+          if (detail && typeof detail.cardCount === 'number') {
+            return `${detail.cardCount}枚出した`;
+          }
+          return '出した';
+        }
+        if (normalized === 'FINISHED') {
+          return '上がり';
+        }
+        return rawAction;
+      }
 
       // ========== プレイ可能カード判定ロジック ==========
       function normRank(r){ return r === '10' ? 'T' : r; }
@@ -931,6 +954,8 @@
 
         const statusDiv = document.createElement('div');
         statusDiv.style.cssText = 'font-size: 0.75rem; margin-top: 0.25rem;';
+        const normalizedAction = (playerInfo.lastAction || '').trim().toUpperCase();
+        const actionText = formatPlayerAction(playerInfo.lastAction, playerInfo.lastActionDetail);
         
         if (playerInfo.isFinished) {
           statusDiv.style.color = '#10b981';
@@ -938,12 +963,12 @@
         } else if (playerInfo.isCurrentTurn) {
           statusDiv.style.color = '#f59e0b';
           statusDiv.textContent = '▶ ターン中';
-        } else if (playerInfo.lastAction === 'PASSED') {
+        } else if (normalizedAction === 'PASS' || normalizedAction === 'PASSED') {
           statusDiv.style.color = '#9ca3af';
           statusDiv.textContent = '⏸ パス';
-        } else if (playerInfo.lastAction === 'PLAYED') {
+        } else if (actionText && actionText !== '待機中') {
           statusDiv.style.color = '#3b82f6';
-          statusDiv.textContent = '✓ 出した';
+          statusDiv.textContent = `✓ ${actionText}`;
         } else if (playerInfo.isCpu) {
           statusDiv.style.color = '#6b7280';
           statusDiv.textContent = '🤖 CPU';
@@ -981,7 +1006,8 @@
               isFinished: player.isFinished,
               rankTitle: player.rankTitle || null,
               isCpu: player.isCpu,
-              lastAction: player.lastAction
+              lastAction: player.lastAction,
+              lastActionDetail: player.lastActionDetail || null
             };
             
             const playerElement = createPlayerInfoElement(playerInfo);
@@ -1553,9 +1579,10 @@
             playerCardsCount[player.id] = player.cardCount;
             
             // 最後の行動を記録
-            if (player.lastAction) {
-              playerActions[player.id] = player.lastAction;
-            }
+            playerActions[player.id] = {
+              action: player.lastAction || 'WAITING',
+              detail: player.lastActionDetail || null
+            };
             
             // 現在のターンのプレイヤーを記録
             if (player.isCurrentTurn) {
@@ -1564,6 +1591,7 @@
           });
           
           renderPlayersInfo(state.players);
+          updatePlayersDisplay();
         }
 
         // すべての更新（場・ステータス・プレイヤー）適用後に一度だけ手札を描画
@@ -1828,10 +1856,12 @@
 
         let html = "<h4>参加プレイヤー</h4>";
         Object.entries(roomPlayers).forEach(([id, player]) => {
-          const action = playerActions[id]
-            ? playerActions[id].action
-            : "待機中";
-          html += `<div>座席${player.seat}: ${player.name}<br>　最新行動: ${action}</div>`;
+          const actionInfo = playerActions[id];
+          const actionText = formatPlayerAction(
+            actionInfo ? actionInfo.action : 'WAITING',
+            actionInfo ? actionInfo.detail : null
+          );
+          html += `<div>座席${player.seat}: ${player.name}<br>　最新行動: ${actionText}</div>`;
         });
 
         playersDiv.innerHTML = html;
