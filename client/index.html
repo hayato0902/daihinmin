@@ -969,9 +969,6 @@
         } else if (actionText && actionText !== '待機中') {
           statusDiv.style.color = '#3b82f6';
           statusDiv.textContent = `✓ ${actionText}`;
-        } else if (playerInfo.isCpu) {
-          statusDiv.style.color = '#6b7280';
-          statusDiv.textContent = '🤖 CPU';
         }
 
         div.appendChild(nameDiv);
@@ -979,7 +976,12 @@
         if (statusDiv.textContent) {
           div.appendChild(statusDiv);
         }
-
+        if (playerInfo.isCpu) {
+          const cpuDiv = document.createElement('div');
+          cpuDiv.style.cssText = 'font-size: 0.75rem; color: #6b7280; margin-top: 0.25rem;';
+          cpuDiv.textContent = '🤖 CPU';
+          div.appendChild(cpuDiv);
+        }
         return div;
       }
 
